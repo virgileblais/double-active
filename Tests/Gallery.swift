@@ -1,10 +1,37 @@
+import AVFoundation
 import SwiftUI
 
 // Renders only our own views into local bitmaps, without accessing a display,
 // running a microphone, registering a shortcut or touching the user's defaults.
 private actor PreviewAudio: AudioBackend {
     func start(route: AudioRoute, calibrated: Bool) throws -> MaskingSignal {
-        try MaskingSignal()
+        let signal = try MaskingSignal()
+        signal.setMetering(true)
+        // Play a synthetic room into memory only. A midrange sound appears
+        // late, so the two real meter traces show different distributions.
+        let format = AVAudioFormat(standardFormatWithSampleRate: MaskingSignal.rate, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
+        buffer.frameLength = buffer.frameCapacity
+        var silent = ObjCBool(false)
+        func feed(_ tones: [(Double, Double)], seconds: Int) {
+            let samples: [Float] = (0..<48000).map { index in
+                let t = Double(index) / 48000
+                var value = 0.0
+                for (hz, amplitude) in tones { value += sin(t * 2 * .pi * hz) * amplitude }
+                return Float(value)
+            }
+            for _ in 0..<seconds {
+                samples.withUnsafeBufferPointer { input in
+                    for step in 0..<10 {
+                        signal.analyze(input.baseAddress! + step * 4800, frames: 4800, sampleRate: 48000)
+                        _ = signal.render(frames: 4800, output: buffer.mutableAudioBufferList, silent: &silent)
+                    }
+                }
+            }
+        }
+        feed([(180, 0.14), (360, 0.051), (980, 0.09), (4000, 0.035)], seconds: 25)
+        feed([(115, 0.038), (180, 0.062), (680, 0.14), (1250, 0.05), (3100, 0.047)], seconds: 2)
+        return signal
     }
     func apply(_ limit: SoundLimit) {}
     func stop() {}
@@ -20,7 +47,7 @@ struct Gallery {
         let suite = "Gallery.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        let device = AudioEndpoint(id: 1, uid: "demo", name: "AirPods Max", transport: 0)
+        let device = AudioEndpoint(id: 1, uid: "demo", name: "AirPods Max", transport: kAudioDeviceTransportTypeBluetooth)
         let route = AudioRoute(output: device, input: device)
         let player = Player(defaults: defaults, currentRoute: { route }, authorization: { .notDetermined })
         try render("Setup", SetupView(player: player).frame(width: 484, height: 448).background(Soundscape()))
@@ -31,12 +58,21 @@ struct Gallery {
         ready.toggle()
         await ready.waitForTransition()
         try render("Playing", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
-        try render("Mix", SpectrumView(signal: ready.signal!).background(.background))
+        try render("Contrast", LiveSpectrum(
+            signal: ready.signal!, reduceMotion: true, differentiate: true, contrast: .increased, selection: 0
+        ).frame(width: 484, height: 210).background(Soundscape()))
         ready.pause(reason: AudioError.outputUnavailable.localizedDescription)
         await ready.waitForTransition()
         try render("OutputIssue", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
         try render("General", GeneralSettings(player: ready).frame(width: 470, height: 440), dark: false)
-        try render("Sound", SoundSettings(player: denied).frame(width: 470, height: 440), dark: false)
+        try render("Sound", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
+        ready.preferences.limit.decibels = 48
+        try render("Custom", SoundSettings(player: ready).frame(width: 470, height: 440))
+        ready.preferences.limit.enabled = false
+        try render("Off", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
+        try render("Restricted", SetupView(player: Player(
+            defaults: defaults, currentRoute: { route }, authorization: { .restricted }
+        )).frame(width: 484, height: 448).background(Soundscape()))
     }
 
     @MainActor

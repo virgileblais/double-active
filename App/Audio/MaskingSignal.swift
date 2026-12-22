@@ -38,10 +38,6 @@ final class MaskingSignal: @unchecked Sendable {
     func setMetering(_ enabled: Bool) { DASetMetering(state, enabled) }
     var snapshot: SpectrumSnapshot { SpectrumSnapshot(state: state) }
 
-    var spectrum: [Double] {
-        (0..<Int32(DABandCount)).map { Double(DABandGain(state, $0)) }
-    }
-
     func analyze(_ mono: UnsafePointer<Float>, frames: UInt32, sampleRate: Double) {
         DAAnalyze(state, mono, frames, 1, sampleRate)
     }

@@ -1,22 +1,16 @@
 import SwiftUI
 
 struct SetupView: View {
-    @Bindable var player: Player
+    let player: Player
 
     private var blocked: Bool { player.permission == .denied || player.permission == .restricted }
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Waveform()
-                    .frame(height: 155)
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 112, height: 112)
-                    .shadow(color: .black.opacity(0.26), radius: 18, y: 8)
-                    .accessibilityHidden(true)
-            }
-            .padding(.top, 25)
+            if player.permission == .restricted { Spacer() }
+            AppArtwork()
+                .frame(height: 155)
+                .padding(.top, 25)
             Text(blocked ? "Microphone access is off" : "Mask the noise around you")
                 .font(.system(size: 26, weight: .semibold, design: .rounded))
                 .padding(.top, 16)
