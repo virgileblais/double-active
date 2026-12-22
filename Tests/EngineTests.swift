@@ -46,6 +46,8 @@ struct EngineTests {
         precondition(destination.audioSettings[AVFormatIDKey] as? UInt32 == kAudioFormatLinearPCM)
         let signal = try MaskingSignal()
         let sink = InputSink(signal: signal)
+        signal.setMetering(true)
+        precondition(signal.snapshot.ambient.allSatisfy { $0 == 0 })
         let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480)!
         let source = try AudioOutput.definition(calibrated: true)
@@ -74,6 +76,8 @@ struct EngineTests {
             (.pcmFormatInt16, 48000, 2, true, 6),
             (.pcmFormatInt32, 96000, 2, false, 12),
             (.pcmFormatFloat32, 48000, 2, true, 8),
+            (.pcmFormatInt16, 16000, 1, true, 6),
+            (.pcmFormatFloat32, 24000, 1, false, 10),
         ]
         for (type, rate, channels, interleaved, band) in cases {
             let input = AVAudioFormat(
@@ -94,10 +98,14 @@ struct EngineTests {
             }
             expected += UInt64(rate * Double(blocks) / 100)
             precondition(signal.inputFrames == expected)
-            precondition(signal.spectrum.max() == signal.spectrum[band])
+            let spectrum = signal.snapshot
+            for trace in [spectrum.ambient, spectrum.masking] {
+                precondition(abs(trace.reduce(0, +) - 1) < 1e-8)
+                precondition(trace.max() == trace[band])
+            }
         }
         precondition(peak > 0.05 && peak < 1)
         precondition(signal.outputFrames == UInt64(480 * (blocks * cases.count + 1)))
-        print("PASS: 4 microphone formats → adaptive mix → 48 kHz stereo PHASE pull stream and SPL scale, input peak \(peak)")
+        print("PASS: \(cases.count) microphone formats → adaptive mix → 48 kHz stereo PHASE pull stream and SPL scale, input peak \(peak)")
     }
 }

@@ -12,6 +12,7 @@ constexpr float frequencies[count] = {
     62.5f, 88.4f, 125, 176.8f, 250, 353.6f, 500, 707.1f,
     1000, 1414, 2000, 2828, 4000, 5657, 8000, 11314
 };
+static_assert(std::atomic<bool>::is_always_lock_free);
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 constexpr auto relaxed = std::memory_order_relaxed;
@@ -48,9 +49,25 @@ struct Bandpass {
     }
 };
 
-struct AnalysisBand {
-    // A second stage reduces leakage from distant, louder neighbors.
+// Use identical cascaded filters for both traces so their centers and
+// bandwidths agree. The display follows the signal before adaptive smoothing.
+struct BandMeter {
     Bandpass first, second;
+
+    void tune(double hz, double rate) {
+        first.tune(hz, rate);
+        second = first;
+    }
+
+    double power(double x) {
+        const double y = second.process(first.process(x));
+        return y * y;
+    }
+};
+
+struct AnalysisBand {
+    BandMeter meter;
+    double displayed = 0;
     double sum = 0;
     // Five 50 ms measurements. A sudden isolated tap or keyboard click
     // shouldn't cause the masker to follow it for the next several seconds.
@@ -65,6 +82,11 @@ struct AnalysisBand {
         std::sort(sorted, sorted + 5);
         return sorted[2];
     }
+};
+
+struct PlaybackBand {
+    BandMeter left, right;
+    double sum = 0, displayed = 0;
 };
 
 struct Voice {
@@ -87,16 +109,23 @@ struct DAMasker {
     // normalizes each snapshot and slews toward it sample by sample.
     std::atomic<float> spectrum[count]{};
     std::atomic<float> gains[count]{};
+    std::atomic<float> ambientPower[count]{}, playbackPower[count]{};
+    std::atomic<bool> metering{false};
     std::atomic<uint64_t> inputFrames{0}, outputFrames{0};
 
     // Render thread only
     Voice voices[count];
+    PlaybackBand meter[count];
+    int meterFrames = 0;
+    const int meterWindow;
+    bool measuring = false;
     uint32_t random;
     double gainStep, slew;
     uint64_t lastInput = 0, stale = 0;
     const uint64_t staleLimit;
 
-    DAMasker(double rate, uint32_t seed) : random(seed ? seed : 1), staleLimit(uint64_t(rate)) {
+    DAMasker(double rate, uint32_t seed)
+        : meterWindow(int(rate * 0.05)), random(seed ? seed : 1), staleLimit(uint64_t(rate)) {
         // A slow second stage runs at the output sample rate, with each voice
         // limited to 1 dB per second before common power normalization.
         gainStep = -std::expm1(-1 / (rate * 5));
@@ -106,6 +135,8 @@ struct DAMasker {
             auto &v = voices[i];
             v.mid.tune(frequencies[i], rate);
             v.side = v.mid;
+            meter[i].left.tune(frequencies[i], rate);
+            meter[i].right.tune(frequencies[i], rate);
             if (v.mid.b == 0) continue;
             // A unit-variance white input has output variance b. The uniform
             // generator has variance 1/3. Compensate before applying mix weights.
@@ -128,6 +159,8 @@ struct DAMasker {
         double total = 0;
         for (int i = 0; i < count; i++) {
             auto &band = input[i];
+            band.displayed += (band.sum / collected - band.displayed) * 0.22;
+            ambientPower[i].store(float(band.displayed), relaxed);
             const double power = band.medianPower(historySlot, collected);
             weights[i] = std::pow(std::max(0.0, power - 6.3e-8), 0.64);
             total += weights[i];
@@ -145,6 +178,35 @@ struct DAMasker {
             auto &share = input[i].share;
             share += (weight / (total + 0.0004) - share) * step;
             spectrum[i].store(float(share), relaxed);
+        }
+    }
+
+    void meterSample(float left, float right) {
+        for (auto &band : meter) {
+            band.sum += band.left.power(left) + band.right.power(right);
+        }
+        if (++meterFrames < meterWindow) return;
+        for (int i = 0; i < count; ++i) {
+            auto &band = meter[i];
+            // Longer averaging on the noise trace reduces statistical flutter.
+            band.displayed += (band.sum / (2 * meterFrames) - band.displayed) * 0.08;
+            playbackPower[i].store(float(band.displayed), relaxed);
+            band.sum = 0;
+        }
+        meterFrames = 0;
+    }
+
+    void resetMeter() {
+        if (!measuring) return;
+        measuring = false;
+        meterFrames = 0;
+        for (int i = 0; i < count; ++i) {
+            auto &band = meter[i];
+            band.sum = band.displayed = 0;
+            for (auto filter : {&band.left.first, &band.left.second, &band.right.first, &band.right.second}) {
+                filter->z1 = filter->z2 = 0;
+            }
+            playbackPower[i].store(0, relaxed);
         }
     }
 
@@ -189,16 +251,13 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
         m->windowFrames = int(rate * 0.05);
         for (int i = 0; i < count; i++) {
             m->input[i] = {};
-            m->input[i].first.tune(frequencies[i], rate);
-            m->input[i].second = m->input[i].first;
+            m->input[i].meter.tune(frequencies[i], rate);
+            m->ambientPower[i].store(0, relaxed);
         }
     }
     for (uint32_t n = 0; n < frames; n++) {
         const double x = bounded(samples[size_t(n) * stride], -1, 1, 0);
-        for (auto &band : m->input) {
-            const double y = band.second.process(band.first.process(x));
-            band.sum += y * y;
-        }
+        for (auto &band : m->input) band.sum += band.meter.power(x);
         if (++m->collected == m->windowFrames) m->analyzeWindow();
     }
     m->inputFrames.fetch_add(frames, relaxed);
@@ -210,6 +269,7 @@ bool DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
     m->stale = input == m->lastInput ? m->stale + frames : 0;
     m->lastInput = input;
     if (!input || m->stale >= m->staleLimit) {
+        m->resetMeter();
         std::fill_n(left, frames, 0);
         std::fill_n(right, frames, 0);
         m->outputFrames.fetch_add(frames, relaxed);
@@ -217,6 +277,8 @@ bool DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
     }
 
     m->setTargets();
+    if (m->metering.load(relaxed)) m->measuring = true;
+    else m->resetMeter();
     float normalization = 1;
     for (uint32_t n = 0; n < frames; n++) {
         float mid = 0, side = 0, power = 0;
@@ -241,10 +303,21 @@ bool DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
         constexpr float rms = 0.04f;
         left[n] = (mid + side) * rms;
         right[n] = (mid - side) * rms;
+        if (m->measuring) m->meterSample(left[n], right[n]);
     }
     for (int i = 0; i < count; i++) m->gains[i].store(float(m->voices[i].gain) * normalization, relaxed);
     m->outputFrames.fetch_add(frames, relaxed);
     return true;
+}
+
+void DASetMetering(DAMasker *m, bool enabled) { m->metering.store(enabled, relaxed); }
+
+float DAInputPower(const DAMasker *m, int i) {
+    return i >= 0 && i < count ? m->ambientPower[i].load(relaxed) : 0;
+}
+
+float DAOutputPower(const DAMasker *m, int i) {
+    return i >= 0 && i < count ? m->playbackPower[i].load(relaxed) : 0;
 }
 
 float DABandHz(int i) {

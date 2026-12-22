@@ -1,5 +1,22 @@
 import AVFoundation
 
+struct SpectrumSnapshot {
+    let ambient: [Double]
+    let masking: [Double]
+
+    // Each trace describes the distribution of power across its own bands.
+    // A quiet input must not turn tiny converter errors into a visible peak.
+    fileprivate init(state: OpaquePointer) {
+        func shares(_ read: (OpaquePointer?, Int32) -> Float, floor: Double) -> [Double] {
+            let powers = (0..<Int32(DABandCount)).map { max(0, Double(read(state, $0)) - floor) }
+            let total = powers.reduce(0, +)
+            return total > 0 ? powers.map { $0 / total } : powers
+        }
+        ambient = shares(DAInputPower, floor: 6.3e-8)
+        masking = shares(DAOutputPower, floor: 0)
+    }
+}
+
 // The render handler and capture delegate each hold a strong reference for
 // their lifetime. Shared mutable state consists entirely of C++ atomics.
 final class MaskingSignal: @unchecked Sendable {
@@ -17,6 +34,9 @@ final class MaskingSignal: @unchecked Sendable {
 
     var inputFrames: UInt64 { DAInputFrames(state) }
     var outputFrames: UInt64 { DAOutputFrames(state) }
+
+    func setMetering(_ enabled: Bool) { DASetMetering(state, enabled) }
+    var snapshot: SpectrumSnapshot { SpectrumSnapshot(state: state) }
 
     var spectrum: [Double] {
         (0..<Int32(DABandCount)).map { Double(DABandGain(state, $0)) }

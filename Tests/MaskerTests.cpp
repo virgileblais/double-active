@@ -130,6 +130,40 @@ void levels() {
     assert(f.measure(10) > 0);
 }
 
+void meters() {
+    Fixture f, reference;
+    auto strongest = [&](auto read) {
+        int peak = 0;
+        for (int i = 0; i < DABandCount; ++i) {
+            assert(std::isfinite(read(f.m, i)) && read(f.m, i) >= 0);
+            if (read(f.m, i) > read(f.m, peak)) peak = i;
+        }
+        return peak;
+    };
+    DASetMetering(f.m, true);
+    f.listen(125, 0, 2600);
+    reference.listen(125, 0, 2600);
+    for (int i = 0; i < block; ++i) {
+        assert(f.left[i] == reference.left[i] && f.right[i] == reference.right[i]);
+    }
+    assert(strongest(DAInputPower) == 2 && strongest(DAOutputPower) == 2);
+    // A sudden change moves the input meter first. The output continues
+    // tracking the spectrum of the generated PCM through the transition.
+    f.listen(4000, 0, 100);
+    assert(strongest(DAInputPower) == 12 && strongest(DAOutputPower) == 2);
+    f.listen(4000, 0, 2500);
+    assert(strongest(DAOutputPower) == 12);
+    DASetMetering(f.m, false);
+    f.render();
+    for (int i = 0; i < DABandCount; ++i) assert(DAOutputPower(f.m, i) == 0);
+    DASetMetering(f.m, true);
+    f.listen(4000, 0, 300);
+    assert(strongest(DAOutputPower) == 12);
+    f.measure(110);
+    for (int i = 0; i < DABandCount; ++i) assert(DAOutputPower(f.m, i) == 0);
+    assert(DAInputPower(f.m, -1) == 0 && DAOutputPower(f.m, 100) == 0);
+}
+
 void resilience() {
     assert(!DACreate(0, 1) && !DACreate(NAN, 1));
     for (double rate : {8000, 16000, 44100, 48000, 96000, 192000, 384000}) {
@@ -148,6 +182,9 @@ void resilience() {
     });
     std::thread control([&] {
         for (int i = 0; i < 10000; i++) {
+            DASetMetering(f.m, (i % 2) == 0);
+            assert(std::isfinite(DAInputPower(f.m, i % DABandCount)));
+            assert(std::isfinite(DAOutputPower(f.m, i % DABandCount)));
             assert(std::isfinite(DABandGain(f.m, i % DABandCount)));
         }
     });
@@ -161,7 +198,8 @@ int main() {
     adaptation();
     smoothing();
     levels();
+    meters();
     resilience();
-    std::cout << "PASS: frequency tracking, smooth transitions, transient rejection, mixed PCM, quiet fallback, capture gating, "
+    std::cout << "PASS: frequency tracking, smooth transitions, transient rejection, mixed PCM, quiet fallback, capture gating, stereo metering, "
                  "RMS, rate changes and concurrent access\n";
 }
