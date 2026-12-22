@@ -36,19 +36,6 @@ struct Microphone: Identifiable, Hashable, Sendable {
     }
 }
 
-private final class InputSink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
-    private let signal: MaskingSignal
-
-    init(signal: MaskingSignal) { self.signal = signal }
-
-    func captureOutput(
-        _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
-        from connection: AVCaptureConnection
-    ) {
-        signal.analyze(sampleBuffer)
-    }
-}
-
 struct AudioFeed: Sendable {
     let signal: MaskingSignal
     let microphone: String?
@@ -105,6 +92,12 @@ actor AudioService {
         }
     }
 
+    static func analysisOutput() -> AVCaptureAudioDataOutput {
+        let destination = AVCaptureAudioDataOutput()
+        destination.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM]
+        return destination
+    }
+
     private func startInput(id: String, signal: MaskingSignal) throws -> String {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
             let device = Microphone.resolve(id)
@@ -112,14 +105,7 @@ actor AudioService {
 
         let session = AVCaptureSession()
         let source = try AVCaptureDeviceInput(device: device)
-        let destination = AVCaptureAudioDataOutput()
-        destination.audioSettings = [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVLinearPCMBitDepthKey: 32,
-            AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsBigEndianKey: false,
-            AVLinearPCMIsNonInterleaved: false,
-        ]
+        let destination = Self.analysisOutput()
         let delegate = InputSink(signal: signal)
         destination.setSampleBufferDelegate(delegate, queue: queue)
         guard session.canAddInput(source) else { throw AudioError.noInput }

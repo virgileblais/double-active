@@ -33,23 +33,8 @@ final class MaskingSignal: @unchecked Sendable {
         (0..<Int32(DABandCount)).map { Double(DABandGain(state, $0)) }
     }
 
-    func analyze(_ sampleBuffer: CMSampleBuffer) {
-        guard let format = sampleBuffer.formatDescription?.audioStreamBasicDescription,
-            format.mFormatID == kAudioFormatLinearPCM,
-            format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
-            format.mBitsPerChannel == 32
-        else { return }
-        try? sampleBuffer.withAudioBufferList { buffers, _ in
-            guard let first = buffers.first, let bytes = first.mData,
-                first.mNumberChannels > 0
-            else { return }
-            let available = first.mDataByteSize / 4 / first.mNumberChannels
-            let frames = min(available, UInt32(clamping: sampleBuffer.numSamples))
-            DAAnalyze(
-                state, bytes.assumingMemoryBound(to: Float.self), frames,
-                first.mNumberChannels, format.mSampleRate
-            )
-        }
+    func analyze(_ mono: UnsafePointer<Float>, frames: UInt32, sampleRate: Double) {
+        DAAnalyze(state, mono, frames, 1, sampleRate)
     }
 
     func attach(to engine: AVAudioEngine, format: AVAudioFormat) throws {
