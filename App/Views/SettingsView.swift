@@ -140,7 +140,7 @@ struct SoundSettings: View {
             } header: {
                 Text("Adaptive Masking")
             } footer: {
-                Text("Automatic prefers the built-in microphone to keep Bluetooth headphone playback clear. Other apps can still use the microphone.")
+                Text("Automatic uses the microphone on your sound output when available. Bluetooth audio quality can change while its microphone is in use.")
             }
             Section("Output") {
                 OutputPicker(player: player)

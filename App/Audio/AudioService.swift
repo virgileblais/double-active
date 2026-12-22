@@ -27,12 +27,8 @@ struct Microphone: Identifiable, Hashable, Sendable {
     }
 
     static func resolve(_ id: String) -> AVCaptureDevice? {
-        let devices = devices()
-        if !id.isEmpty { return devices.first { $0.uniqueID == id } }
-        // Using the built-in input avoids switching Bluetooth headsets to
-        // a lower-bandwidth microphone profile. Never change the OS default.
-        return devices.first { UInt32(bitPattern: $0.transportType) == kAudioDeviceTransportTypeBuiltIn }
-            ?? AVCaptureDevice.default(for: .audio)
+        if id.isEmpty { return AudioRoute.current().input?.microphone() }
+        return devices().first { $0.uniqueID == id }
     }
 }
 

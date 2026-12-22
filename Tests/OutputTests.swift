@@ -16,8 +16,17 @@ struct OutputTests {
 
     @MainActor
     static func checkDevices() async throws {
-        let route = OutputRoute()
+        let route = RouteObserver()
         guard let original = OutputDevice.resolve("") else { throw AudioError.noOutput }
+        let selected = AudioRoute.current()
+        precondition(selected.output?.id == original)
+        if let output = selected.output, let mic = selected.input, output.bluetooth {
+            let address = output.uid.dropLast(":output".count)
+            if output.uid.hasSuffix(":output"), mic.uid == address + ":input" {
+                precondition(mic.microphone()?.uniqueID == mic.uid)
+                print("PASS: active Bluetooth output matches its capture device by UID")
+            }
+        }
         route.observe {}
         defer { route.stop() }
 

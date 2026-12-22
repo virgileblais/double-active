@@ -84,7 +84,7 @@ private struct QuickMenu: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let outputRoute = OutputRoute()
+    private let outputRoute = RouteObserver()
     static var openMain: (() -> Void)?
 
     static func toggleFromSystem() async {

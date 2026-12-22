@@ -54,35 +54,3 @@ struct OutputDevice: Identifiable, Equatable, Sendable {
         try bind(node.audioUnit)
     }
 }
-
-@MainActor
-final class OutputRoute {
-    private var listener: AudioObjectPropertyListenerBlock?
-    private var addresses = [
-        PropertyAddress(kAudioHardwarePropertyDefaultOutputDevice),
-        PropertyAddress(kAudioHardwarePropertyDevices),
-    ]
-
-    func observe(_ onChange: @escaping @MainActor () -> Void) {
-        stop()
-        let callback: AudioObjectPropertyListenerBlock = { _, _ in
-            Task { @MainActor in onChange() }
-        }
-        for var address in addresses {
-            AudioObjectAddPropertyListenerBlock(
-                AudioObjectID(kAudioObjectSystemObject), &address, .main, callback
-            )
-        }
-        listener = callback
-    }
-
-    func stop() {
-        guard let listener else { return }
-        for var address in addresses {
-            AudioObjectRemovePropertyListenerBlock(
-                AudioObjectID(kAudioObjectSystemObject), &address, .main, listener
-            )
-        }
-        self.listener = nil
-    }
-}
