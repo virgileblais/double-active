@@ -42,6 +42,14 @@ struct WaveformTests {
         let moved = motion.advance(snapshot(8, nil, at: 98400))
         precondition(moved.ambient.map(\.angle) != still.ambient.map(\.angle))
         precondition(moved.masking.allSatisfy { $0.radius == 0 })
+        let half = still.blended(with: moved, by: 0.5)
+        for index in still.ambient.indices {
+            let start = still.ambient[index].angle
+            let end = moved.ambient[index].angle
+            precondition(abs(half.ambient[index].angle - (start + end) / 2) < 1e-10)
+        }
+        precondition(still.blended(with: moved, by: -1).ambient.map(\.angle) == still.ambient.map(\.angle))
+        precondition(still.blended(with: moved, by: 2).ambient.map(\.angle) == moved.ambient.map(\.angle))
         let faded = motion.advance(snapshot(nil, nil, at: 100800))
         precondition(faded.ambient[center].radius < faded.ambient[center].trail)
 
