@@ -14,6 +14,7 @@ test: .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTes
 
 SWIFT_FLAGS = -swift-version 6 -target $(shell uname -m)-apple-macosx26.0 -module-cache-path .build/SwiftCache
 AUDIO_SOURCES = $(wildcard App/Audio/*.swift)
+WAVEFORM_SOURCES = $(wildcard App/Views/*Waveform*.swift)
 
 .build/Masker.o: DSP/Masker.cpp DSP/Masker.h
 	mkdir -p .build
@@ -73,3 +74,10 @@ test-output: .build/OutputTests
 .PHONY: dmg
 dmg: build
 	Scripts/package.sh "$(APP)"
+
+.PHONY: test-waveform
+test-waveform: .build/WaveformRenderingTests
+	.build/WaveformRenderingTests
+
+.build/WaveformRenderingTests: Tests/WaveformRenderingTests.swift Tests/WaveformCapture.swift $(WAVEFORM_SOURCES) $(AUDIO_SOURCES) .build/Masker.o
+	xcrun swiftc $(SWIFT_FLAGS) -O -import-objc-header DSP/Masker.h $^ -lc++ -o $@

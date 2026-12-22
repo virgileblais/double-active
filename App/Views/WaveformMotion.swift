@@ -29,14 +29,17 @@ struct WaveformFrame {
 
     static let bandCount = Int(DABandCount)
     static let subdivisions = 8
-    static let segments = bandCount * subdivisions
+    // Allow one extra half-octave on each side. This leaves room for a
+    // complete fold at the lowest and highest measured frequencies.
+    static let span = bandCount + 2
+    static let segments = span * subdivisions
 
     static func position(of band: Int) -> Double {
-        (Double(band) + 0.5) / Double(bandCount)
+        (Double(band) + 1.5) / Double(span)
     }
 
     static func band(at position: Double) -> Int {
-        min(bandCount - 1, Int(min(1, max(0, position)) * Double(bandCount)))
+        max(0, min(bandCount - 1, Int(min(1, max(0, position)) * Double(span)) - 1))
     }
 
     func blended(with next: Self, by amount: Double) -> Self {
@@ -98,8 +101,8 @@ private struct RibbonMotion {
     }
 
     private static let kernels: [Kernel] = (0...WaveformFrame.segments).map { index in
-        let center = Double(index) / Double(WaveformFrame.subdivisions) - 0.5
-        let distance = (0..<WaveformFrame.bandCount).map { (center - Double($0)) / 0.86 }
+        let center = Double(index) / Double(WaveformFrame.subdivisions) - 1.5
+        let distance = (0..<WaveformFrame.bandCount).map { (center - Double($0)) / 0.79 }
         return Kernel(
             response: distance.map { exp(-0.5 * $0 * $0) },
             integral: distance.map { 0.5 * (1 + erf($0 / sqrt(2))) }
@@ -138,9 +141,9 @@ private struct RibbonMotion {
             let fraction = (cumulative + x * 0.04) / (total + 0.04)
             // A denser cluster of frequencies bends a larger portion of the
             // surface. Opposite winding separates the two sources at overlap.
-            let bend = (1.85 * (x - 0.5) + 1.22 * (fraction - 0.5)) * Double.pi
-            let angle = direction * bend + phase
-            let halfArc = 0.64 + 0.4 * sqrt(max(a, b)) + 0.24 * cos(bend - phase * 0.7)
+            let bend = (1.83 * (x - 0.5) + 0.84 * (fraction - 0.5)) * Double.pi
+            let angle = direction * (bend - 0.36) + phase - 0.46
+            let halfArc = 0.48 + 0.33 * sqrt(max(a, b)) + 0.21 * cos(bend - phase * 0.7)
             return RibbonSection(
                 radius: sqrt(a / (0.15 + a)), trail: sqrt(b / (0.15 + b)),
                 angle: angle, halfArc: halfArc
