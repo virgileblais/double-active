@@ -6,18 +6,22 @@ struct LimitControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle("Limit loud sounds", isOn: Binding(
-                get: { player.preferences.mix.protection },
-                set: { enabled in
-                    if enabled {
-                        player.preferences.mix.protection = true
-                    } else {
-                        confirming = true
+            HStack {
+                Text("Limit loud sounds").font(.headline)
+                Spacer()
+                Toggle("Limit loud sounds", isOn: Binding(
+                    get: { player.preferences.mix.protection },
+                    set: { enabled in
+                        if enabled {
+                            player.preferences.mix.protection = true
+                        } else {
+                            confirming = true
+                        }
                     }
-                }
-            ))
-            .toggleStyle(.switch)
-            .font(.headline)
+                ))
+                .toggleStyle(.switch)
+                .labelsHidden()
+            }
             if player.preferences.mix.protection {
                 HStack {
                     Text("Peak limit")
@@ -33,6 +37,7 @@ struct LimitControls: View {
                         set: { player.preferences.mix.peak = Int($0.rounded()) }
                     ), in: -42 ... -3, step: 1
                 )
+                .labelsHidden()
                 .accessibilityLabel("Peak limit")
                 .accessibilityValue("\(player.preferences.mix.peak) dBFS")
             }

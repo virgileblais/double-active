@@ -20,7 +20,9 @@ struct Gallery {
         let ready = Player(defaults: defaults, authorization: { .authorized })
         ready.choose(.adaptive)
         try render("Player", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
-        try render("Limit", LimitControls(player: ready).padding(20).frame(width: 324))
+        try render("Limit", LimitControls(player: ready).padding(20).frame(width: 324).background(.background))
+        try render("General", GeneralSettings(player: ready).frame(width: 470, height: 440), dark: false)
+        try render("Sound", SoundSettings(player: denied).frame(width: 470, height: 440), dark: false)
     }
 
     @MainActor

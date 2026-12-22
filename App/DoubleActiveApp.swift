@@ -33,18 +33,14 @@ struct DoubleActiveApp: App {
         }
 
         Settings {
-            Form {
-                Toggle("Show in menu bar", isOn: $player.preferences.menuBar)
-                LimitControls(player: player)
-            }
-            .formStyle(.grouped)
-            .frame(width: 420, height: 310)
+            SettingsView(player: player)
         }
     }
 }
 
 struct MainView: View {
     let player: Player
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ZStack {
@@ -57,6 +53,7 @@ struct MainView: View {
         }
         .frame(width: 484, height: 448)
         .preferredColorScheme(.dark)
+        .onAppear { AppDelegate.openMain = { openWindow(id: "main") } }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink { Label("Settings", systemImage: "gearshape") }
@@ -96,7 +93,20 @@ private struct QuickMenu: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    static var openMain: (() -> Void)?
+
+    static func toggleFromSystem() async {
+        let player = Player.shared
+        player.toggle()
+        await player.waitForTransition()
+        if player.needsSetup || player.message != nil {
+            openMain?()
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        GlobalShortcut.shared.install { Task { await AppDelegate.toggleFromSystem() } }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil
         )

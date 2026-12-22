@@ -1,9 +1,10 @@
 .PHONY: test
 
-test: .build/MaskerTests .build/EngineTests .build/PlayerTests
+test: .build/MaskerTests .build/EngineTests .build/PlayerTests .build/ShortcutTests
 	.build/MaskerTests
 	.build/EngineTests
 	.build/PlayerTests
+	.build/ShortcutTests
 
 .build/MaskerTests: Tests/MaskerTests.cpp DSP/Masker.cpp DSP/Masker.h
 	mkdir -p .build
@@ -38,3 +39,7 @@ gallery: .build/Gallery
 
 .build/Gallery: Tests/Gallery.swift $(wildcard App/*/*.swift) .build/Masker.o
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Masker.h $^ -lc++ -o $@
+
+.build/ShortcutTests: Tests/ShortcutTests.swift App/System/GlobalShortcut.swift
+	mkdir -p .build
+	xcrun swiftc $(SWIFT_FLAGS) $^ -o $@
