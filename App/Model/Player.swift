@@ -136,7 +136,7 @@ final class Player {
                     self.signal = nil
                 }
                 guard requested else { phase = .idle; return }
-                guard route.output != nil, route.input != nil else {
+                guard !route.muted, route.output != nil, route.input != nil else {
                     phase = .waiting
                     return
                 }

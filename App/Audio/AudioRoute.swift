@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import CoreAudio
 
 struct AudioEndpoint: Equatable, Sendable {
@@ -42,6 +43,7 @@ struct AudioEndpoint: Equatable, Sendable {
 struct AudioRoute: Equatable, Sendable {
     let output: AudioEndpoint?
     let input: AudioEndpoint?
+    var muted = false
 
     static func current() -> Self {
         let system = AudioHardwareSystem.shared
@@ -55,7 +57,7 @@ struct AudioRoute: Equatable, Sendable {
         let related = (try? device.relatedDevices.map(\.id)) ?? []
         let preferred = try? system.defaultInputDevice?.id
         let input = pairedInput(for: output, from: inputs, related: related, preferred: preferred)
-        return Self(output: output, input: input)
+        return Self(output: output, input: input, muted: OutputVolume.isSilent(output.id))
     }
 
     static func pairedInput(
@@ -83,9 +85,45 @@ struct AudioRoute: Equatable, Sendable {
     }
 }
 
+// Read-only. Some digital outputs have no software gain or mute property.
+// Unknown volume must not be mistaken for a muted device.
+enum OutputVolume {
+    static let selectors = [
+        kAudioDevicePropertyMute, kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+        kAudioDevicePropertyVolumeScalar,
+    ]
+
+    static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: selector, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain
+        )
+    }
+
+    static func isSilent(_ id: AudioDeviceID) -> Bool {
+        func read(_ selector: AudioObjectPropertySelector) -> UInt32? {
+            var key = address(selector)
+            var value: UInt32 = 0
+            var size = UInt32(MemoryLayout.size(ofValue: value))
+            guard AudioObjectHasProperty(id, &key),
+                  AudioObjectGetPropertyData(id, &key, 0, nil, &size, &value) == noErr,
+                  size == MemoryLayout.size(ofValue: value)
+            else { return nil }
+            return value
+        }
+        if let muted = read(kAudioDevicePropertyMute), muted != 0 { return true }
+        let scalar = read(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+            ?? read(kAudioDevicePropertyVolumeScalar)
+        return scalar.map { Float(bitPattern: $0) == 0 } ?? false
+    }
+}
+
 @MainActor
 final class RouteObserver {
     private var listener: AudioObjectPropertyListenerBlock?
+    private var outputID: AudioDeviceID?
+    private var watched: [AudioObjectPropertyAddress] = []
+    private var silent = false
+    private let system = AudioObjectID(kAudioObjectSystemObject)
     private let addresses = [
         PropertyAddress(kAudioHardwarePropertyDefaultOutputDevice),
         PropertyAddress(kAudioHardwarePropertyDefaultInputDevice),
@@ -94,23 +132,55 @@ final class RouteObserver {
 
     func observe(_ onChange: @escaping @MainActor () -> Void) {
         stop()
-        let callback: AudioObjectPropertyListenerBlock = { _, _ in
-            Task { @MainActor in onChange() }
-        }
-        for var address in addresses {
-            AudioObjectAddPropertyListenerBlock(
-                AudioObjectID(kAudioObjectSystemObject), &address, .main, callback
-            )
+        let callback: AudioObjectPropertyListenerBlock = { [weak self] count, keys in
+            let volumeOnly = UnsafeBufferPointer(start: keys, count: Int(count)).allSatisfy {
+                OutputVolume.selectors.contains($0.mSelector)
+            }
+            Task { @MainActor in
+                guard let self, self.listener != nil else { return }
+                // Don't re-enumerate microphones while a user changes volume.
+                if volumeOnly, let id = self.outputID {
+                    let silent = OutputVolume.isSilent(id)
+                    guard self.silent != silent else { return }
+                    self.silent = silent
+                } else {
+                    self.watchVolume(try? AudioHardwareSystem.shared.defaultOutputDevice?.id)
+                }
+                onChange()
+            }
         }
         listener = callback
+        for var address in addresses {
+            AudioObjectAddPropertyListenerBlock(system, &address, .main, callback)
+        }
+        watchVolume(try? AudioHardwareSystem.shared.defaultOutputDevice?.id)
+    }
+
+    private func watchVolume(_ id: AudioDeviceID?) {
+        guard let listener, outputID != id else { return }
+        if let outputID {
+            for var address in watched {
+                AudioObjectRemovePropertyListenerBlock(outputID, &address, .main, listener)
+            }
+        }
+        watched = []
+        outputID = id
+        guard let id else { return }
+        for selector in OutputVolume.selectors {
+            var address = OutputVolume.address(selector)
+            if AudioObjectHasProperty(id, &address),
+               AudioObjectAddPropertyListenerBlock(id, &address, .main, listener) == noErr {
+                watched.append(address)
+            }
+        }
+        silent = OutputVolume.isSilent(id)
     }
 
     func stop() {
         guard let listener else { return }
+        watchVolume(nil)
         for var address in addresses {
-            AudioObjectRemovePropertyListenerBlock(
-                AudioObjectID(kAudioObjectSystemObject), &address, .main, listener
-            )
+            AudioObjectRemovePropertyListenerBlock(system, &address, .main, listener)
         }
         self.listener = nil
     }

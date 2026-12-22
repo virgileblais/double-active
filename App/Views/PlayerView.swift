@@ -60,7 +60,9 @@ struct PlayerView: View {
         case .starting: "Starting…"
         case .playing: "Masking"
         case .reconnecting: "Reconnecting…"
-        case .waiting: player.route.output == nil ? "Waiting for output" : "Waiting for input"
+        case .waiting:
+            if player.route.muted { "Output muted" }
+            else { player.route.output == nil ? "Waiting for output" : "Waiting for input" }
         case .stopping: "Pausing…"
         }
     }

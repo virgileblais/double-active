@@ -11,7 +11,7 @@ private actor TestAudio: AudioBackend {
     func failNext(_ count: Int) { faults = count }
 
     func start(route: AudioRoute, calibrated: Bool) throws -> MaskingSignal {
-        precondition(running == nil && route.input != nil && route.output != nil)
+        precondition(running == nil && !route.muted && route.input != nil && route.output != nil)
         attempts += 1
         // Synchronous device setup can finish even when canceled.
         Thread.sleep(forTimeInterval: 0.035)
@@ -92,6 +92,15 @@ struct PlayerTests {
         let restored = await audio.applied
         precondition(restored == player.preferences.limit)
         precondition(player.phase == .playing && actual == b && player.message == nil)
+        selected.muted = true
+        player.refreshRoute()
+        await player.waitForTransition()
+        let muted = await audio.running
+        precondition(player.phase == .waiting && player.requested && muted == nil)
+        selected.muted = false
+        player.refreshRoute()
+        await player.waitForTransition()
+        precondition(player.phase == .playing)
         selected = AudioRoute(output: nil, input: nil)
         player.refreshRoute()
         await player.waitForTransition()
@@ -126,6 +135,16 @@ struct PlayerTests {
         await player.waitForTransition()
         precondition(player.phase == .idle && player.signal == nil)
 
+        selected.muted = true
+        player.toggle()
+        await player.waitForTransition()
+        precondition(player.phase == .waiting && player.signal == nil)
+        player.pause()
+        selected.muted = false
+        player.refreshRoute()
+        await player.waitForTransition()
+        precondition(!player.requested && player.phase == .idle)
+
         await audio.failNext(1)
         player.toggle()
         await player.waitForTransition()
@@ -148,6 +167,6 @@ struct PlayerTests {
         let starts = await audio.starts
         let stops = await audio.stops
         precondition(stops == starts)
-        print("PASS: permission, route races, reconnect, device loss, pause, revocation and retry bounds")
+        print("PASS: permission, route races, mute, reconnect, device loss, pause, revocation and retry bounds")
     }
 }
