@@ -64,10 +64,16 @@ struct PlayerView: View {
     private var status: some View {
         Group {
             if let message = player.message {
-                Text(message)
-                    .foregroundStyle(.orange)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
+                HStack(spacing: 10) {
+                    Text(message)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                    if player.suggestOutput {
+                        Menu("Choose Output") { OutputPicker(player: player).pickerStyle(.inline) }
+                            .fixedSize()
+                    }
+                }
             } else if player.phase == .starting {
                 Text("Starting…")
             } else if player.phase == .stopping {

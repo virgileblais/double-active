@@ -2,7 +2,7 @@ import AVFoundation
 import Observation
 
 protocol AudioBackend: Actor {
-    func start(inputID: String?) throws -> AudioFeed
+    func start(inputID: String?, outputUID: String) async throws -> AudioFeed
     func stop()
 }
 
@@ -18,8 +18,13 @@ final class Player {
         didSet {
             guard oldValue != preferences else { return }
             preferences.save(to: defaults)
-            if preferences.input != oldValue.input {
+            if preferences.outputUID != oldValue.outputUID {
+                // A new route can have a very different physical volume.
+                pause()
+            } else if preferences.input != oldValue.input {
                 message = nil
+                suggestOutput = false
+                startup?.cancel()
                 if requested { reconcile() }
             } else if phase == .playing {
                 feed?.signal.configure(preferences.mix)
@@ -32,15 +37,30 @@ final class Player {
     private(set) var permission: AVAuthorizationStatus
     private(set) var requestingAccess = false
     private(set) var stopDate: Date?
-    var message: String?
+    private(set) var message: String?
+    private(set) var suggestOutput = false
+    private(set) var outputs: [OutputDevice] = []
+
+    func refreshOutputs() {
+        outputs = OutputDevice.available()
+        if let feed, requested, feed.outputID != OutputDevice.resolve(preferences.outputUID) {
+            pause(reason: AudioError.outputStopped.localizedDescription)
+        }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let audio: any AudioBackend
     @ObservationIgnored private let authorization: () -> AVAuthorizationStatus
     @ObservationIgnored private var transition: Task<Void, Never>?
+    @ObservationIgnored private var startup: Task<AudioFeed, Error>?
     @ObservationIgnored private var monitoring: Task<Void, Never>?
     @ObservationIgnored private var timer: Task<Void, Never>?
     private var currentInput: String?
+    private var currentOutput = ""
+
+    private var matchesSelection: Bool {
+        currentInput == preferences.input && currentOutput == preferences.outputUID
+    }
 
     init(
         defaults: UserDefaults = .standard, audio: any AudioBackend = AudioService(),
@@ -90,13 +110,17 @@ final class Player {
             refreshPermission()
             guard !needsSetup else { return }
             message = nil
+            suggestOutput = false
             requested = true
             reconcile()
         }
     }
 
-    func pause(reason: String? = nil) {
+    func pause(reason: String? = nil, suggestOutput: Bool = false) {
         requested = false
+        startup?.cancel()
+        self.suggestOutput = suggestOutput
+        if suggestOutput { outputs = OutputDevice.available() }
         message = reason
         scheduleStop(after: nil)
         reconcile()
@@ -136,7 +160,7 @@ final class Player {
             defer { transition = nil }
             while true {
                 if let feed {
-                    if requested && currentInput == preferences.input && phase == .playing {
+                    if requested && matchesSelection && phase == .playing {
                         return
                     }
                     monitoring?.cancel()
@@ -152,17 +176,27 @@ final class Player {
                 guard requested else { return }
                 phase = .starting
                 currentInput = preferences.input
+                currentOutput = preferences.outputUID
+                let opening = Task { [audio, currentInput, currentOutput] in
+                    try await audio.start(inputID: currentInput, outputUID: currentOutput)
+                }
+                startup = opening
+                defer { startup = nil }
                 do {
-                    let next = try await audio.start(inputID: currentInput)
+                    let next = try await opening.value
                     feed = next
-                    guard requested, currentInput == preferences.input else { continue }
+                    guard requested, matchesSelection else { continue }
                     next.signal.configure(preferences.mix)
                     phase = .playing
                     monitor(next)
                     return
                 } catch {
-                    guard requested, currentInput == preferences.input else { continue }
-                    pause(reason: error.localizedDescription)
+                    guard !opening.isCancelled, requested, matchesSelection else { continue }
+                    let issue = error as? AudioError
+                    pause(
+                        reason: error.localizedDescription,
+                        suggestOutput: issue == .outputUnavailable || issue == .noOutput
+                    )
                 }
             }
         }
@@ -189,7 +223,7 @@ final class Player {
                     return
                 }
                 if outputMisses >= 6 {
-                    self.pause(reason: AudioError.outputStopped.localizedDescription)
+                    self.pause(reason: AudioError.outputUnavailable.localizedDescription, suggestOutput: true)
                     return
                 }
             }

@@ -5,14 +5,15 @@ private actor TestAudio: AudioBackend {
     var stops = 0
     var running = false
 
-    func start(inputID: String?) throws -> AudioFeed {
+    func start(inputID: String?, outputUID: String) throws -> AudioFeed {
         precondition(!running)
         starts += 1
         // Simulate synchronous device setup on the audio actor.
         Thread.sleep(forTimeInterval: 0.03)
+        if outputUID == "missing" { throw AudioError.noOutput }
         if inputID == "unavailable" { throw AudioError.noInput }
         running = true
-        return AudioFeed(signal: try MaskingSignal(sampleRate: 48000), microphone: inputID)
+        return AudioFeed(signal: try MaskingSignal(sampleRate: 48000), microphone: inputID, outputID: 1)
     }
 
     func stop() {
@@ -75,9 +76,24 @@ struct PlayerTests {
         try await Task.sleep(for: .milliseconds(3350))
         await player.waitForTransition()
         precondition(player.message == AudioError.inputStopped.localizedDescription && !player.requested)
+        player.choose(.steady)
+        player.toggle()
+        await player.waitForTransition()
+        player.preferences.outputUID = "missing"
+        await player.waitForTransition()
+        precondition(!player.requested && player.feed == nil)
+        player.toggle()
+        await player.waitForTransition()
+        precondition(player.suggestOutput && player.message != nil && player.phase == .idle)
+        player.preferences.outputUID = "speaker"
+        await player.waitForTransition()
+        precondition(player.message == nil && !player.suggestOutput && !player.requested)
+        player.preferences.mix = Mix()
+        player.disableLimit()
+        precondition(!player.preferences.mix.protection && player.preferences.mix.level < 0.2)
         let starts = await audio.starts
         let stops = await audio.stops
-        precondition(stops == starts - 1) // One attempt failed before starting.
+        precondition(stops == starts - 2) // One failed input and one failed output.
         defaults.set(12.0, forKey: "peak")
         defaults.set(Double.nan, forKey: "level")
         let sanitized = Preferences(defaults: defaults)

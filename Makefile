@@ -53,3 +53,10 @@ smoke: build .build/LaunchTests
 .build/LaunchTests: Tests/LaunchTests.swift
 	mkdir -p .build
 	xcrun swiftc $(SWIFT_FLAGS) -parse-as-library $< -o $@
+
+.PHONY: test-output
+test-output: .build/OutputTests
+	.build/OutputTests
+
+.build/OutputTests: Tests/OutputTests.swift $(AUDIO_SOURCES) .build/Masker.o
+	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Masker.h $^ -lc++ -o $@

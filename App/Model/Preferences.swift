@@ -10,6 +10,7 @@ struct Preferences: Equatable {
     var mix = Mix()
     var mode = MaskingMode.adaptive
     var inputID = ""
+    var outputUID = ""
     var menuBar = true
     var completedSetup = false
 
@@ -26,6 +27,7 @@ struct Preferences: Equatable {
         mix.peak = Int(number("peak", -42 ... -3, Double(mix.peak)))
         mode = MaskingMode(rawValue: defaults.string(forKey: "mode") ?? "") ?? .adaptive
         inputID = defaults.string(forKey: "inputID") ?? ""
+        outputUID = defaults.string(forKey: "outputUID") ?? ""
         menuBar = defaults.object(forKey: "menuBar") as? Bool ?? true
         completedSetup = defaults.bool(forKey: "completedSetup")
     }
@@ -37,6 +39,7 @@ struct Preferences: Equatable {
         defaults.set(mix.peak, forKey: "peak")
         defaults.set(mode.rawValue, forKey: "mode")
         defaults.set(inputID, forKey: "inputID")
+        defaults.set(outputUID, forKey: "outputUID")
         defaults.set(menuBar, forKey: "menuBar")
         defaults.set(completedSetup, forKey: "completedSetup")
     }

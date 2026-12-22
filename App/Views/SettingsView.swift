@@ -154,12 +154,16 @@ struct SoundSettings: View {
                 Text("Automatic prefers the built-in microphone to keep Bluetooth headphone playback clear. Other apps can still use the microphone.")
             }
             Section("Output") {
+                OutputPicker(player: player)
                 LimitControls(player: player)
                     .padding(.vertical, 5)
             }
         }
         .formStyle(.grouped)
-        .onAppear { refreshInputs() }
+        .onAppear {
+            refreshInputs()
+            player.refreshOutputs()
+        }
         .onChange(of: player.permission) { refreshInputs() }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in
             refreshInputs()
@@ -172,5 +176,23 @@ struct SoundSettings: View {
     private func refreshInputs() {
         guard player.permission == .authorized else { inputs = []; return }
         inputs = Microphone.devices().map { Microphone(id: $0.uniqueID, name: $0.localizedName) }
+    }
+}
+
+
+struct OutputPicker: View {
+    @Bindable var player: Player
+
+    var body: some View {
+        Picker("Play through", selection: $player.preferences.outputUID) {
+            Text("System Default").tag("")
+            ForEach(player.outputs) { device in
+                Text(device.name).tag(device.id)
+            }
+            let selected = player.preferences.outputUID
+            if !selected.isEmpty && !player.outputs.contains(where: { $0.id == selected }) {
+                Text("Disconnected").tag(selected)
+            }
+        }
     }
 }
