@@ -22,7 +22,7 @@ struct Soundscape: View {
     }
 }
 
-// Static artwork for setup and pause. The spectrum only exists during capture.
+// Static artwork for the microphone permission guide.
 struct AppArtwork: View {
     var body: some View {
         RadialGradient(

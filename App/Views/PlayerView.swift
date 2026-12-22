@@ -3,6 +3,28 @@ import SwiftUI
 struct PlayerView: View {
     let player: Player
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        PlayerLayout(player: player) {
+            Group {
+                if let signal = player.signal, player.phase == .playing {
+                    LiveWaveform(signal: signal)
+                        .id(ObjectIdentifier(signal))
+                } else {
+                    Waveform(frame: .resting)
+                        .accessibilityHidden(true)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: player.phase == .playing)
+        }
+    }
+}
+
+struct PlayerLayout<Artwork: View>: View {
+    let player: Player
+    @ViewBuilder let artwork: () -> Artwork
+
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 7) {
@@ -25,16 +47,10 @@ struct PlayerView: View {
             .padding(.horizontal, 26)
             .frame(height: 70)
 
-            Group {
-                if let signal = player.signal, player.phase == .playing {
-                    SpectrumView(signal: signal)
-                        .id(ObjectIdentifier(signal))
-                } else {
-                    AppArtwork()
-                }
-            }
-            .frame(height: 210)
-            .padding(.vertical, 16)
+            artwork()
+                .frame(maxWidth: .infinity)
+                .frame(height: 210)
+                .padding(.vertical, 16)
 
             Button { player.toggle() } label: {
                 Image(systemName: player.requested ? "pause.fill" : "play.fill")

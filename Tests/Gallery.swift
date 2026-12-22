@@ -8,7 +8,7 @@ private actor PreviewAudio: AudioBackend {
         let signal = try MaskingSignal()
         signal.setMetering(true)
         // Play a synthetic room into memory only. A midrange sound appears
-        // late, so the two real meter traces show different distributions.
+        // late, so the two real ribbons show different distributions.
         let format = AVAudioFormat(standardFormatWithSampleRate: MaskingSignal.rate, channels: 2)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
         buffer.frameLength = buffer.frameCapacity
@@ -54,16 +54,24 @@ struct Gallery {
         let denied = Player(defaults: defaults, currentRoute: { route }, authorization: { .denied })
         try render("Denied", SetupView(player: denied).frame(width: 484, height: 448).background(Soundscape()))
         let ready = Player(defaults: defaults, audio: PreviewAudio(), currentRoute: { route }, authorization: { .authorized })
-        try render("Player", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
+        let renderer = try WaveformRenderer()
+        let resting = try renderer.capture(.resting)
+        try renderPlayer("Player", player: ready, image: resting)
         ready.toggle()
         await ready.waitForTransition()
-        try render("Playing", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
-        try render("Contrast", LiveSpectrum(
-            signal: ready.signal!, reduceMotion: true, differentiate: true, contrast: .increased, selection: 0
-        ).frame(width: 484, height: 210).background(Soundscape()))
+        let snapshot = ready.signal!.snapshot
+        var motion = WaveformMotion()
+        let frame = motion.advance(snapshot)
+        try renderPlayer("Playing", player: ready, image: renderer.capture(frame))
+        let style = WaveformStyle(highContrast: true, differentiate: true, selection: 7)
+        let highlighted = try renderer.capture(frame, style: style)
+        try render("Contrast", PlayerLayout(player: ready) {
+            Image(decorative: highlighted, scale: 2)
+                .overlay { WaveformReadout(snapshot: snapshot, selection: 7, differentiate: true) }
+        }.frame(width: 484, height: 448).background(Soundscape()))
         ready.pause(reason: AudioError.outputUnavailable.localizedDescription)
         await ready.waitForTransition()
-        try render("OutputIssue", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
+        try renderPlayer("OutputIssue", player: ready, image: resting)
         try render("General", GeneralSettings(player: ready).frame(width: 470, height: 440), dark: false)
         try render("Sound", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
         ready.preferences.limit.decibels = 48
@@ -73,6 +81,21 @@ struct Gallery {
         try render("Restricted", SetupView(player: Player(
             defaults: defaults, currentRoute: { route }, authorization: { .restricted }
         )).frame(width: 484, height: 448).background(Soundscape()))
+    }
+
+    // NSView caching omits the Metal layer. Composite the same render pass
+    // with the native player at its actual 2× backing resolution.
+    @MainActor
+    static func renderPlayer(_ name: String, player: Player, image: CGImage) throws {
+        let view = PlayerLayout(player: player) { Image(decorative: image, scale: 2) }
+            .frame(width: 484, height: 448)
+            .background(Soundscape())
+            .environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        let bitmap = NSBitmapImageRep(cgImage: renderer.cgImage!)
+        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: ".build/\(name).png"))
+        print("Rendered \(name) at 2×")
     }
 
     @MainActor
