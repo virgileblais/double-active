@@ -6,11 +6,11 @@ enum AudioError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noInput: "Microphone unavailable. Choose another input or switch to Steady."
+        case .noInput: "Microphone unavailable. Check Sound settings."
         case .noOutput: "Output disconnected."
         case .outputUnavailable: "Couldn’t start this output."
         case .unsupportedFormat: "This audio device uses an unsupported format."
-        case .inputStopped: "The microphone stopped responding. Check the input or use Steady."
+        case .inputStopped: "The microphone stopped responding."
         case .outputStopped: "Audio output changed. Check your volume before playing again."
         }
     }

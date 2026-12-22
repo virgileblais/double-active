@@ -36,7 +36,6 @@ final class PermissionGuide {
                 }
                 player.refreshPermission()
                 if player.permission == .authorized {
-                    player.choose(.adaptive)
                     close()
                     return
                 }

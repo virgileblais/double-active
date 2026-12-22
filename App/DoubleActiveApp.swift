@@ -19,10 +19,6 @@ struct DoubleActiveApp: App {
                 Button(player.requested ? "Pause Masking" : "Play Masking") { player.toggle() }
                     .disabled(player.needsSetup)
                     .keyboardShortcut("p", modifiers: [.command, .shift])
-                Divider()
-                ForEach(MaskingMode.allCases) { mode in
-                    Button(mode.rawValue) { player.choose(mode) }
-                }
             }
         }
 
@@ -73,11 +69,6 @@ private struct QuickMenu: View {
                    systemImage: player.requested ? "pause.fill" : "play.fill") {
                 player.toggle()
             }
-            if let date = player.stopDate {
-                Button("Cancel Timer (\(date.formatted(date: .omitted, time: .shortened)))") {
-                    player.scheduleStop(after: nil)
-                }
-            }
             Divider()
         }
         Button("Open Double Active") {
@@ -122,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let player = Player.shared
-        guard player.phase == .playing || player.phase == .stopping else { return .terminateNow }
+        guard player.requested || player.phase != .idle else { return .terminateNow }
         player.pause()
         Task {
             await player.waitForTransition()

@@ -42,7 +42,7 @@ struct GeneralSettings: View {
                 }
                 Toggle("Show in menu bar", isOn: $player.preferences.menuBar)
             } footer: {
-                Text("Double Active opens paused. Your microphone stays off until you play in Adaptive mode.")
+                Text("Double Active opens paused. Your microphone stays off until you press Play.")
             }
             Section {
                 LabeledContent("Play or pause") {
@@ -136,17 +136,6 @@ struct SoundSettings: View {
                         .disabled(player.requestingAccess)
                 } else {
                     Button("Open Microphone Settings…") { PermissionGuide.shared.show(for: player) }
-                }
-                HStack {
-                    Text("Matching strength")
-                    Spacer()
-                    Slider(value: $player.preferences.mix.match, in: 0.1...1)
-                        .labelsHidden()
-                        .accessibilityLabel("Matching strength")
-                        .frame(maxWidth: 160)
-                    Text(player.preferences.mix.match, format: .percent.precision(.fractionLength(0)))
-                        .monospacedDigit()
-                        .frame(width: 42, alignment: .trailing)
                 }
             } header: {
                 Text("Adaptive Masking")

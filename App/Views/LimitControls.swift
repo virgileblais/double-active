@@ -55,10 +55,10 @@ struct LimitControls: View {
         .alert("Turn off the output limit?", isPresented: $confirming) {
             Button("Cancel", role: .cancel) {}
             Button("Turn Off", role: .destructive) {
-                player.disableLimit()
+                player.preferences.mix.protection = false
             }
         } message: {
-            Text("Higher levels will be available. The volume slider will adjust to keep playback at its current level.")
+            Text("Playback may get louder. You can adjust the volume with your Mac’s volume keys.")
         }
     }
 }

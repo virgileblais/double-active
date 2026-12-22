@@ -21,7 +21,7 @@ final class Player {
             if preferences.outputUID != oldValue.outputUID {
                 // A new route can have a very different physical volume.
                 pause()
-            } else if preferences.input != oldValue.input {
+            } else if preferences.inputID != oldValue.inputID {
                 message = nil
                 suggestOutput = false
                 startup?.cancel()
@@ -36,7 +36,6 @@ final class Player {
     private(set) var feed: AudioFeed?
     private(set) var permission: AVAuthorizationStatus
     private(set) var requestingAccess = false
-    private(set) var stopDate: Date?
     private(set) var message: String?
     private(set) var suggestOutput = false
     private(set) var outputs: [OutputDevice] = []
@@ -54,12 +53,11 @@ final class Player {
     @ObservationIgnored private var transition: Task<Void, Never>?
     @ObservationIgnored private var startup: Task<AudioFeed, Error>?
     @ObservationIgnored private var monitoring: Task<Void, Never>?
-    @ObservationIgnored private var timer: Task<Void, Never>?
     private var currentInput: String?
     private var currentOutput = ""
 
     private var matchesSelection: Bool {
-        currentInput == preferences.input && currentOutput == preferences.outputUID
+        currentInput == preferences.inputID && currentOutput == preferences.outputUID
     }
 
     init(
@@ -76,7 +74,7 @@ final class Player {
     }
 
     var needsSetup: Bool {
-        !preferences.completedSetup || (preferences.mode == .adaptive && permission != .authorized)
+        permission != .authorized
     }
 
     func refreshPermission() {
@@ -92,15 +90,6 @@ final class Player {
         }
         requestingAccess = false
         refreshPermission()
-        if permission == .authorized { choose(.adaptive) }
-    }
-
-    func choose(_ mode: MaskingMode) {
-        refreshPermission()
-        if mode == .adaptive && permission != .authorized { pause() }
-        preferences.mode = mode
-        preferences.completedSetup = true
-        message = nil
     }
 
     func toggle() {
@@ -122,30 +111,7 @@ final class Player {
         self.suggestOutput = suggestOutput
         if suggestOutput { outputs = OutputDevice.available() }
         message = reason
-        scheduleStop(after: nil)
         reconcile()
-    }
-
-    func disableLimit() {
-        var mix = preferences.mix
-        guard mix.protection else { return }
-        // Preserve RMS when removing the ceiling. Update both controls in one
-        // transaction so the audio thread never sees the old level uncapped.
-        mix.level = Double(DAUncappedLevel(Float(mix.level), Float(mix.peak)))
-        mix.protection = false
-        preferences.mix = mix
-    }
-
-    func scheduleStop(after seconds: TimeInterval?) {
-        timer?.cancel()
-        timer = nil
-        stopDate = nil
-        guard let seconds, seconds > 0, requested else { return }
-        stopDate = Date.now.addingTimeInterval(seconds)
-        timer = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
-            self?.pause()
-        }
     }
 
     func waitForTransition() async {
@@ -175,7 +141,7 @@ final class Player {
                 phase = .idle
                 guard requested else { return }
                 phase = .starting
-                currentInput = preferences.input
+                currentInput = preferences.inputID
                 currentOutput = preferences.outputUID
                 let opening = Task { [audio, currentInput, currentOutput] in
                     try await audio.start(inputID: currentInput, outputUID: currentOutput)
