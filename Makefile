@@ -43,3 +43,13 @@ gallery: .build/Gallery
 .build/ShortcutTests: Tests/ShortcutTests.swift App/System/GlobalShortcut.swift
 	mkdir -p .build
 	xcrun swiftc $(SWIFT_FLAGS) $^ -o $@
+
+APP = .build/Xcode/Build/Products/Release/Double Active.app
+
+.PHONY: smoke
+smoke: build .build/LaunchTests
+	.build/LaunchTests "$(APP)"
+
+.build/LaunchTests: Tests/LaunchTests.swift
+	mkdir -p .build
+	xcrun swiftc $(SWIFT_FLAGS) -parse-as-library $< -o $@
