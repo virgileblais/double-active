@@ -1,0 +1,18 @@
+{
+  "fill": { "automatic-gradient": "extended-srgb:0.085,0.16,0.43,1.0" },
+  "groups": [
+    {
+      "name": "Undertone",
+      "layers": [{ "name": "Violet", "image-name": "Undertone.svg", "glass": true }],
+      "shadow": { "kind": "layer-color", "opacity": 0.6 },
+      "translucency": { "enabled": true, "value": 0.35 }
+    },
+    {
+      "name": "Overtone",
+      "layers": [{ "name": "Lagoon", "image-name": "Overtone.svg", "glass": true }],
+      "shadow": { "kind": "layer-color", "opacity": 0.5 },
+      "translucency": { "enabled": true, "value": 0.36 }
+    }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}
