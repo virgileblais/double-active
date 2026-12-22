@@ -52,7 +52,19 @@ struct AnalysisBand {
     // A second stage reduces leakage from distant, louder neighbors.
     Bandpass first, second;
     double sum = 0;
-    double energy = 0;
+    // Five 50 ms measurements. A sudden isolated tap or keyboard click
+    // shouldn't cause the masker to follow it for the next several seconds.
+    double history[5]{};
+    double share = 0;
+
+    double medianPower(int slot, int frames) {
+        history[slot] = sum / frames;
+        sum = 0;
+        double sorted[5];
+        std::copy_n(history, 5, sorted);
+        std::sort(sorted, sorted + 5);
+        return sorted[2];
+    }
 };
 
 struct Output {
@@ -73,7 +85,7 @@ struct Voice {
     Bandpass mid, side;
     float normalization = 0;
     float bed = 0;
-    float gain = 0;
+    double gain = 0;
     float target = 0;
 };
 
@@ -92,7 +104,7 @@ struct DAMasker {
     // Capture queue only
     AnalysisBand input[count];
     double inputRate = 0;
-    int windowFrames = 0, collected = 0;
+    int windowFrames = 0, collected = 0, historySlot = 0;
 
     // Shared scalars. A partially updated spectrum is harmless: the renderer
     // normalizes each snapshot and slews toward it sample by sample.
@@ -106,10 +118,14 @@ struct DAMasker {
     Voice voices[count];
     uint32_t random;
     float amplitude = 0;
-    float gainStep, volumeStep;
+    double gainStep, slew;
+    float volumeStep;
 
     DAMasker(double rate, uint32_t seed) : random(seed ? seed : 1) {
-        gainStep = 1 - std::exp(-1 / (rate * 0.22));
+        // A slow second stage runs at the output sample rate, with each voice
+        // limited to 1 dB per second before common power normalization.
+        gainStep = -std::expm1(-1 / (rate * 5));
+        slew = std::expm1(std::log(10.0) / (20 * rate));
         volumeStep = 1 - std::exp(-1 / (rate * 0.018));
         float total = 0;
         for (int i = 0; i < count; i++) {
@@ -138,22 +154,23 @@ struct DAMasker {
         double total = 0;
         for (int i = 0; i < count; i++) {
             auto &band = input[i];
-            const double rmsSquared = band.sum / collected;
-            band.sum = 0;
-            // 50 ms hops, faster attack than release. An absolute floor keeps
-            // tiny ADC errors from steering the mix in a silent room.
-            const double step = rmsSquared > band.energy ? 0.18 : 0.065;
-            band.energy += (rmsSquared - band.energy) * step;
-            weights[i] = std::pow(std::max(0.0, band.energy - 6.3e-8), 0.64);
+            const double power = band.medianPower(historySlot, collected);
+            weights[i] = std::pow(std::max(0.0, power - 6.3e-8), 0.64);
             total += weights[i];
         }
         collected = 0;
+        historySlot = (historySlot + 1) % 5;
+        // Smooth normalized shares, not raw power. A loud sound has bounded
+        // influence and can't drown out the next several seconds of input.
+        const double step = -std::expm1(-windowFrames / (4 * inputRate));
         for (int i = 0; i < count; i++) {
             double weight = 0.72 * weights[i];
             if (i > 0) weight += 0.14 * weights[i - 1];
             if (i + 1 < count) weight += 0.14 * weights[i + 1];
             // The extra denominator gradually returns to the bed in quiet.
-            spectrum[i].store(float(weight / (total + 0.0004)), relaxed);
+            auto &share = input[i].share;
+            share += (weight / (total + 0.0004) - share) * step;
+            spectrum[i].store(float(share), relaxed);
         }
     }
 
@@ -206,6 +223,7 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
     if (rate != m->inputRate) {
         m->inputRate = rate;
         m->collected = 0;
+        m->historySlot = 0;
         m->windowFrames = int(rate * 0.05);
         for (int i = 0; i < count; i++) {
             m->input[i] = {};
@@ -226,24 +244,32 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
 
 void DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
     m->setTargets();
+    if (frames == 0) return;
+    float normalization = 1;
     const auto [target, ceiling] = m->output.load(relaxed);
     for (uint32_t n = 0; n < frames; n++) {
-        float mid = 0, side = 0;
+        float mid = 0, side = 0, power = 0;
         for (auto &v : m->voices) {
-            v.gain += (v.target - v.gain) * m->gainStep;
-            const float weight = v.gain * v.normalization;
+            const double delta = (v.target - v.gain) * m->gainStep;
+            const double maxStep = v.gain * m->slew;
+            v.gain += std::clamp(delta, -maxStep, maxStep);
+            const float gain = float(v.gain);
+            power += gain * gain;
+            const float weight = gain * v.normalization;
             mid += weight * float(v.mid.process(m->noise()));
             side += weight * float(v.side.process(m->noise()));
         }
         m->amplitude += (target - m->amplitude) * m->volumeStep;
         // Keep the sound centered, with a little stereo width. Coefficients
         // have unit squared norm so either channel has the requested RMS.
-        mid *= 0.916515f;
-        side *= 0.4f;
+        // Keep total power constant through a long change in timbre.
+        normalization = 1 / std::sqrt(power);
+        mid *= 0.916515f * normalization;
+        side *= 0.4f * normalization;
         left[n] = limit((mid + side) * m->amplitude, ceiling);
         right[n] = limit((mid - side) * m->amplitude, ceiling);
     }
-    for (int i = 0; i < count; i++) m->gains[i].store(m->voices[i].gain, relaxed);
+    for (int i = 0; i < count; i++) m->gains[i].store(float(m->voices[i].gain) * normalization, relaxed);
     m->outputFrames.fetch_add(frames, relaxed);
 }
 

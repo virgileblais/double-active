@@ -56,6 +56,7 @@ struct EngineTests {
         signal.configure(Mix(level: 1))
         var peak: Float = 0
         var expected: UInt64 = 0
+        let blocks = 2400
         let cases: [(AVAudioCommonFormat, Double, AVAudioChannelCount, Bool, Int)] = [
             (.pcmFormatFloat32, 44100, 1, false, 10),
             (.pcmFormatInt16, 48000, 2, true, 6),
@@ -67,7 +68,7 @@ struct EngineTests {
                 commonFormat: type, sampleRate: rate, channels: channels, interleaved: interleaved
             )!
             let tone = sample(format: input, frequency: DABandHz(Int32(band)))
-            for _ in 0..<300 {
+            for _ in 0..<blocks {
                 sink.analyze(tone)
                 let result = try engine.renderOffline(480, to: buffer)
                 precondition(result == .success && buffer.frameLength == 480)
@@ -79,12 +80,12 @@ struct EngineTests {
                     }
                 }
             }
-            expected += UInt64(rate * 3)
+            expected += UInt64(rate * Double(blocks) / 100)
             precondition(signal.inputFrames == expected)
             precondition(signal.spectrum.max() == signal.spectrum[band])
         }
         precondition(peak > 0.05 && peak <= pow(10, -18.0 / 20))
-        precondition(signal.outputFrames == 480 * 300 * UInt64(cases.count))
+        precondition(signal.outputFrames == UInt64(480 * blocks * cases.count))
         print("PASS: 4 microphone formats → adaptive mix → 48 kHz stereo AVAudioEngine, peak \(peak)")
     }
 }

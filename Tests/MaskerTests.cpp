@@ -25,7 +25,7 @@ struct Fixture {
 
     void render() { DARender(m, left, right, block); }
 
-    void listen(double hz, double otherHz = 0, int blocks = 360) {
+    void listen(double hz, double otherHz = 0, int blocks = 2800) {
         float samples[block * 2];
         for (int b = 0; b < blocks; b++) {
             for (int i = 0; i < block; i++) {
@@ -74,15 +74,15 @@ void adaptation() {
     // Feed actual rendered PCM to a fresh analyzer to verify synthesis as well
     // as the internal coefficients. Both spectral peaks must be present.
     Fixture receiver;
-    for (int b = 0; b < 400; b++) {
+    for (int b = 0; b < 2500; b++) {
         f.render();
         DAAnalyze(receiver.m, f.left, block, 1, 48000);
         receiver.render();
     }
     for (int i : {2, 12}) assert(DABandGain(receiver.m, i) > 1.45 * DABandGain(receiver.m, 7));
-    assert(DAInputFrames(receiver.m) == 400 * block);
-    assert(DAOutputFrames(receiver.m) == 400 * block);
-    f.listen(0, 0, 1800);
+    assert(DAInputFrames(receiver.m) == 2500 * block);
+    assert(DAOutputFrames(receiver.m) == 2500 * block);
+    f.listen(0, 0, 4000);
     Fixture quiet;
     for (int i = 0; i < DABandCount; i++) {
         assert(std::abs(DABandGain(f.m, i) - DABandGain(quiet.m, i)) < 0.01);
@@ -90,6 +90,32 @@ void adaptation() {
     DAConfigure(f.m, 0.5, 0, -18);
     f.listen(8000);
     assert(f.dominant() == quiet.dominant());
+}
+
+void smoothing() {
+    Fixture f;
+    const int band = 12;
+    const auto before = DABandGain(f.m, band);
+    f.listen(4000, 0, 5); // 50 ms
+    f.listen(0, 0, 200);
+    assert(std::abs(DABandGain(f.m, band) - before) < 0.001);
+    f.listen(4000, 0, 100);
+    assert(DABandGain(f.m, band) < before * 1.08);
+    double previous[DABandCount];
+    for (int i = 0; i < DABandCount; ++i) previous[i] = DABandGain(f.m, i);
+    for (int second = 0; second < 60; second++) {
+        f.listen(second < 30 ? 4000 : 125, 0, 100);
+        double power = 0;
+        for (int i = 0; i < DABandCount; ++i) {
+            const double gain = DABandGain(f.m, i);
+            assert(std::abs(20 * std::log10(gain / previous[i])) < 1.35);
+            power += gain * gain;
+            previous[i] = gain;
+        }
+        assert(std::abs(power - 1) < 1e-5);
+        if (second == 29) assert(f.dominant() == 12);
+    }
+    assert(f.dominant() == 2);
 }
 
 void levels() {
@@ -147,8 +173,9 @@ void resilience() {
 
 int main() {
     adaptation();
+    smoothing();
     levels();
     resilience();
-    std::cout << "PASS: frequency tracking, mixed PCM, quiet fallback, peak limits, "
+    std::cout << "PASS: frequency tracking, smooth transitions, transient rejection, mixed PCM, quiet fallback, peak limits, "
                  "RMS, rate changes and concurrent access\n";
 }
