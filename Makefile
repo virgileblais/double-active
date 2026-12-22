@@ -60,3 +60,7 @@ test-output: .build/OutputTests
 
 .build/OutputTests: Tests/OutputTests.swift $(AUDIO_SOURCES) .build/Masker.o
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Masker.h $^ -lc++ -o $@
+
+.PHONY: dmg
+dmg: build
+	Scripts/package.sh "$(APP)"
