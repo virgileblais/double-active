@@ -21,3 +21,20 @@ AUDIO_SOURCES = $(wildcard App/Audio/*.swift)
 
 .build/PlayerTests: Tests/PlayerTests.swift $(AUDIO_SOURCES) $(wildcard App/Model/*.swift) .build/Masker.o
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Masker.h $^ -lc++ -o $@
+
+.PHONY: build debug
+XCODEBUILD = xcodebuild -project "Double Active.xcodeproj" -scheme "Double Active" -derivedDataPath .build/Xcode -destination "platform=macOS" -quiet
+
+build:
+	$(XCODEBUILD) -configuration Release build
+
+debug:
+	$(XCODEBUILD) -configuration Debug build
+
+.PHONY: gallery
+gallery: .build/Gallery
+	"$(shell xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" App/AppIcon.icon --export-image --output-file .build/Icon.png --platform macOS --rendition Default --width 512 --height 512 --scale 1
+	.build/Gallery
+
+.build/Gallery: Tests/Gallery.swift $(wildcard App/*/*.swift) .build/Masker.o
+	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Masker.h $^ -lc++ -o $@

@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DOUBLE_ACTIVE_MASKER_H
+#define DOUBLE_ACTIVE_MASKER_H
 
 #include <stdint.h>
 
@@ -37,3 +38,5 @@ uint64_t DAOutputFrames(const DAMasker *masker);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // DOUBLE_ACTIVE_MASKER_H
