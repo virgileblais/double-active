@@ -18,6 +18,9 @@ void DADestroy(DAMasker *masker);
 // the user limit but still prevents samples outside the digital range.
 void DAConfigure(DAMasker *masker, float level, float match, float peakDBFS);
 
+// Slider position that preserves nominal RMS when disabling the peak limit.
+float DAUncappedLevel(float level, float peakDBFS);
+
 // Capture queue. Only the first channel is needed. No samples are retained.
 void DAAnalyze(DAMasker *masker, const float *samples, uint32_t frames,
                uint32_t stride, double inputRate);

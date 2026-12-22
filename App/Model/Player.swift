@@ -102,6 +102,16 @@ final class Player {
         reconcile()
     }
 
+    func disableLimit() {
+        var mix = preferences.mix
+        guard mix.protection else { return }
+        // Preserve RMS when removing the ceiling. Update both controls in one
+        // transaction so the audio thread never sees the old level uncapped.
+        mix.level = Double(DAUncappedLevel(Float(mix.level), Float(mix.peak)))
+        mix.protection = false
+        preferences.mix = mix
+    }
+
     func scheduleStop(after seconds: TimeInterval?) {
         timer?.cancel()
         timer = nil

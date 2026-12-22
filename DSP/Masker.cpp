@@ -55,6 +55,20 @@ struct AnalysisBand {
     double energy = 0;
 };
 
+struct Output {
+    float amplitude;
+    float ceiling;
+};
+static_assert(std::atomic<Output>::is_always_lock_free);
+
+float fullLevel(float ceiling) {
+    return std::min(0.16f, ceiling * 0.27f);
+}
+
+float peakFromDB(float db) {
+    return std::pow(10.0f, bounded(db, -60, 0, -18) / 20);
+}
+
 struct Voice {
     Bandpass mid, side;
     float normalization = 0;
@@ -84,7 +98,8 @@ struct DAMasker {
     // normalizes each snapshot and slews toward it sample by sample.
     std::atomic<float> spectrum[count]{};
     std::atomic<float> gains[count]{};
-    std::atomic<float> level{0}, match{0}, ceiling{0.125f};
+    std::atomic<Output> output{Output{0, 0.125f}};
+    std::atomic<float> match{0};
     std::atomic<uint64_t> inputFrames{0}, outputFrames{0};
 
     // Render thread only
@@ -175,10 +190,15 @@ void DADestroy(DAMasker *m) {
 }
 
 void DAConfigure(DAMasker *m, float level, float match, float peakDBFS) {
-    const float ceiling = std::pow(10.0f, bounded(peakDBFS, -60, 0, -18) / 20);
-    m->ceiling.store(ceiling, relaxed);
-    m->level.store(std::pow(bounded(level, 0, 1, 0), 1.35f), relaxed);
+    const float ceiling = peakFromDB(peakDBFS);
+    const float gain = std::pow(bounded(level, 0, 1, 0), 1.35f);
+    m->output.store({gain * fullLevel(ceiling), ceiling}, relaxed);
     m->match.store(bounded(match, 0, 1, 0), relaxed);
+}
+
+float DAUncappedLevel(float level, float peakDBFS) {
+    const float headroom = fullLevel(peakFromDB(peakDBFS)) / fullLevel(1);
+    return bounded(level, 0, 1, 0) * std::pow(headroom, 1 / 1.35f);
 }
 
 void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stride, double rate) {
@@ -206,9 +226,7 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
 
 void DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
     m->setTargets();
-    const float level = m->level.load(relaxed);
-    const float ceiling = m->ceiling.load(relaxed);
-    const float target = level * std::min(0.16f, ceiling * 0.27f);
+    const auto [target, ceiling] = m->output.load(relaxed);
     for (uint32_t n = 0; n < frames; n++) {
         float mid = 0, side = 0;
         for (auto &v : m->voices) {

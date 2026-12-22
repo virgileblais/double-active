@@ -103,6 +103,10 @@ void levels() {
         const double rms = f.measure(db);
         const double target = std::min(0.16, 0.27 * std::pow(10., db / 20));
         assert(std::abs(rms / target - 1) < 0.08);
+        DAConfigure(f.m, DAUncappedLevel(1, db), 1, 0);
+        const double uncapped = f.measure(0);
+        assert(std::abs(uncapped / rms - 1) < 0.08);
+        DAConfigure(f.m, 1, 1, db);
         f.listen(1000);
         const double shaped = f.measure(db);
         assert(std::abs(shaped / target - 1) < 0.1);
