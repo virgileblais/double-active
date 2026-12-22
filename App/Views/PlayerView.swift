@@ -23,10 +23,10 @@ struct PlayerView: View {
                         .help("Show the current frequency mix")
                     }
                 }
-            .popover(isPresented: $showingSpectrum) {
-                if let signal = player.feed?.signal { SpectrumView(signal: signal) }
-            }
-            .onChange(of: player.requested) { if !player.requested { showingSpectrum = false } }
+                .popover(isPresented: $showingSpectrum) {
+                    if let signal = player.feed?.signal { SpectrumView(signal: signal) }
+                }
+                .onChange(of: player.requested) { if !player.requested { showingSpectrum = false } }
             controls
                 .padding(.top, 4)
             volume
@@ -78,10 +78,20 @@ struct PlayerView: View {
                 Text("Starting…")
             } else if player.phase == .stopping {
                 Text("Pausing…")
-            } else if let mic = player.feed?.microphone {
-                Label(mic, systemImage: "mic.fill").lineLimit(1)
             } else if player.phase == .playing {
-                Label("Playing without microphone", systemImage: "mic.slash")
+                Button { showingSpectrum = true } label: {
+                    HStack(spacing: 8) {
+                        if let mic = player.feed?.microphone {
+                            Label(mic, systemImage: "mic.fill").lineLimit(1)
+                        } else {
+                            Label("Playing without microphone", systemImage: "mic.slash")
+                        }
+                        Image(systemName: "chart.bar.fill").foregroundStyle(.cyan)
+                    }
+                }
+                .buttonStyle(.plain)
+                .help("View the masking mix")
+                .accessibilityHint("Show the current frequency mix")
             } else if player.preferences.mode == .adaptive {
                 Text("Matches the sounds around you")
             } else {
@@ -158,6 +168,18 @@ struct PlayerView: View {
         .buttonBorderShape(.circle)
         .help(player.requested ? "Sleep timer" : "Play with a sleep timer")
         .accessibilityLabel("Sleep timer")
+        .overlay(alignment: .bottom) {
+            let now = Date.now
+            if let stop = player.stopDate, stop > now {
+                Text(timerInterval: now...stop, countsDown: true)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.cyan)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 56)
+                    .offset(y: 18)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private var volume: some View {

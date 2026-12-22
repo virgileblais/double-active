@@ -98,21 +98,34 @@ struct Waveform: View {
 
 struct SpectrumView: View {
     let signal: MaskingSignal
+    @State private var highlighted: Int?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-            let values = signal.spectrum
-            let peak = values.firstIndex(of: values.max() ?? 0) ?? 0
-            VStack(alignment: .leading, spacing: 14) {
+            let gains = signal.spectrum
+            let total = max(0.0001, gains.reduce(0) { $0 + $1 * $1 })
+            let highest = max(0.01, gains.max() ?? 0)
+            let selected = highlighted ?? gains.firstIndex(of: highest) ?? 0
+            VStack(alignment: .leading, spacing: 12) {
                 Text("Masking Mix").font(.headline)
-                HStack(alignment: .bottom, spacing: 5) {
-                    ForEach(values.indices, id: \.self) { index in
+                HStack(alignment: .bottom, spacing: 0) {
+                    ForEach(gains.indices, id: \.self) { index in
+                        let gain = gains[index]
                         Capsule()
                             .fill(Color(hue: 0.51 + Double(index) * 0.015, saturation: 0.6, brightness: 0.95))
-                            .frame(width: 11, height: max(4, values[index] * 104))
+                            .frame(width: 11, height: max(4, gain * 84 / highest))
+                            .opacity(highlighted == nil || selected == index ? 1 : 0.45)
+                            .frame(width: 16, height: 86, alignment: .bottom)
+                            .contentShape(Rectangle())
+                            .onHover { inside in
+                                if inside { highlighted = index }
+                                else if highlighted == index { highlighted = nil }
+                            }
+                            .accessibilityElement()
+                            .accessibilityLabel(frequency(index))
+                            .accessibilityValue((gain * gain / total).formatted(.percent))
                     }
                 }
-                .frame(height: 92, alignment: .bottom)
                 HStack {
                     Text("63 Hz")
                     Spacer()
@@ -122,11 +135,23 @@ struct SpectrumView: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                Text("Strongest band \(Int(DABandHz(Int32(peak)).rounded())) Hz")
-                    .monospacedDigit()
+                Divider()
+                HStack {
+                    Text(highlighted == nil ? "Strongest band" : "Selected band")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(frequency(selected))
+                    Text(gains[selected] * gains[selected] / total, format: .percent.precision(.fractionLength(0)))
+                        .fontWeight(.medium)
+                }
+                .monospacedDigit()
             }
+            .frame(width: 256)
             .padding(20)
-            .frame(width: 292)
         }
+    }
+
+    private func frequency(_ index: Int) -> String {
+        "\(Int(DABandHz(Int32(index)).rounded())) Hz"
     }
 }
