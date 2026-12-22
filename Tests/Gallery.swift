@@ -3,9 +3,10 @@ import SwiftUI
 // Renders only our own views into local bitmaps, without accessing a display,
 // running a microphone, registering a shortcut or touching the user's defaults.
 private actor PreviewAudio: AudioBackend {
-    func start(route: AudioRoute) throws -> MaskingSignal {
-        try MaskingSignal(sampleRate: 48000)
+    func start(route: AudioRoute, calibrated: Bool) throws -> MaskingSignal {
+        try MaskingSignal()
     }
+    func apply(_ limit: SoundLimit) {}
     func stop() {}
 }
 
@@ -34,7 +35,6 @@ struct Gallery {
         ready.pause(reason: AudioError.outputUnavailable.localizedDescription)
         await ready.waitForTransition()
         try render("OutputIssue", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
-        try render("Limit", LimitControls(player: ready).padding(20).frame(width: 324).background(.background))
         try render("General", GeneralSettings(player: ready).frame(width: 470, height: 440), dark: false)
         try render("Sound", SoundSettings(player: denied).frame(width: 470, height: 440), dark: false)
     }

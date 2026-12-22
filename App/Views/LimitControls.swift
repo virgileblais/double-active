@@ -5,60 +5,50 @@ struct LimitControls: View {
     @State private var confirming = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Limit loud sounds").font(.headline)
-                Spacer()
-                Toggle("Limit loud sounds", isOn: Binding(
-                    get: { player.preferences.mix.protection },
-                    set: { enabled in
-                        if enabled {
-                            player.preferences.mix.protection = true
-                        } else {
-                            confirming = true
-                        }
+        Section {
+            Toggle("Limit masking level", isOn: Binding(
+                get: { player.preferences.limit.enabled },
+                set: { enabled in
+                    if enabled {
+                        player.preferences.limit.enabled = true
+                    } else {
+                        confirming = true
                     }
-                ))
-                .toggleStyle(.switch)
-                .labelsHidden()
-            }
-            if player.preferences.mix.protection {
-                HStack {
-                    Text("Peak limit")
-                    Spacer()
-                    Text("\(player.preferences.mix.peak) dBFS")
+                }
+            ))
+            .toggleStyle(.switch)
+
+            if player.preferences.limit.enabled {
+                LabeledContent("Maximum target") {
+                    if player.preferences.limit.decibels != SoundLimit.standard {
+                        Button("Reset") { player.preferences.limit.decibels = SoundLimit.standard }
+                            .help("Restore \(SoundLimit.standard) dB SPL")
+                    }
+                    Text("\(player.preferences.limit.decibels) dB SPL")
                         .monospacedDigit()
-                    Stepper("Peak limit", value: $player.preferences.mix.peak, in: -42 ... -3)
-                        .labelsHidden()
+                        .frame(minWidth: 75, alignment: .trailing)
+                    Stepper(
+                        "Maximum target in dB SPL",
+                        value: $player.preferences.limit.decibels, in: SoundLimit.range
+                    )
+                    .labelsHidden()
+                    .accessibilityValue("\(player.preferences.limit.decibels) dB SPL")
                 }
-                Slider(
-                    value: Binding(
-                        get: { Double(player.preferences.mix.peak) },
-                        set: { player.preferences.mix.peak = Int($0.rounded()) }
-                    ), in: -42 ... -3, step: 1
-                )
-                .labelsHidden()
-                .accessibilityLabel("Peak limit")
-                .accessibilityValue("\(player.preferences.mix.peak) dBFS")
             }
-            Text("This caps Double Active’s digital peaks. Loudness at your ears also depends on your device and system volume. Start low.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if !player.preferences.mix.protection || player.preferences.mix.peak != -18 {
-                Button("Restore Default (−18 dBFS)") {
-                    player.preferences.mix.peak = -18
-                    player.preferences.mix.protection = true
-                }
+        } header: {
+            Text("Sound Level")
+        } footer: {
+            if player.preferences.limit.enabled {
+                Text("macOS uses the current output’s calibration to target this sound pressure level for Double Active. Actual loudness at your ears can vary. This isn’t a hearing protection device.")
+            } else {
+                Text("The masking level is uncapped. Use your Mac’s volume keys to adjust playback.")
             }
         }
-        .alert("Turn off the output limit?", isPresented: $confirming) {
+        .alert("Turn off the sound limit?", isPresented: $confirming) {
             Button("Cancel", role: .cancel) {}
-            Button("Turn Off", role: .destructive) {
-                player.preferences.mix.protection = false
-            }
+            Button("Turn Off", role: .destructive) { player.preferences.limit.enabled = false }
         } message: {
-            Text("Playback may get louder. You can adjust the volume with your Mac’s volume keys.")
+            Text("Masking may get louder. Lower your Mac’s volume first.")
         }
     }
 }

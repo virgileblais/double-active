@@ -8,11 +8,11 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("General", systemImage: "gearshape", value: 0) {
-                GeneralSettings(player: player)
-            }
-            Tab("Sound", systemImage: "waveform", value: 1) {
+            Tab("Sound", systemImage: "waveform", value: 0) {
                 SoundSettings(player: player)
+            }
+            Tab("General", systemImage: "gearshape", value: 1) {
+                GeneralSettings(player: player)
             }
         }
         .frame(width: 470, height: 440)
@@ -117,10 +117,7 @@ struct SoundSettings: View {
     @Bindable var player: Player
     var body: some View {
         Form {
-            Section("Sound Level") {
-                LimitControls(player: player)
-                    .padding(.vertical, 5)
-            }
+            LimitControls(player: player)
             Section {
                 LabeledContent("Output", value: player.route.output?.name ?? "Unavailable")
                 LabeledContent("Microphone", value: player.route.input?.name ?? "Unavailable")

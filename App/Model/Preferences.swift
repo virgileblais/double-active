@@ -1,19 +1,21 @@
 import Foundation
 
 struct Preferences: Equatable {
-    var mix = Mix()
+    var limit = SoundLimit()
     var menuBar = true
 
     init(defaults: UserDefaults) {
-        mix.protection = defaults.object(forKey: "protection") as? Bool ?? true
-        let peak = defaults.integer(forKey: "peak")
-        if (-42 ... -3).contains(peak) { mix.peak = peak }
+        // The former digital-peak values have no acoustic interpretation.
+        // Upgrades start with calibrated playback and the default target.
+        limit.enabled = defaults.object(forKey: "limitEnabled") as? Bool ?? true
+        let target = defaults.integer(forKey: "targetSPL")
+        if SoundLimit.range.contains(target) { limit.decibels = target }
         menuBar = defaults.object(forKey: "menuBar") as? Bool ?? true
     }
 
     func save(to defaults: UserDefaults) {
-        defaults.set(mix.protection, forKey: "protection")
-        defaults.set(mix.peak, forKey: "peak")
+        defaults.set(limit.enabled, forKey: "limitEnabled")
+        defaults.set(limit.decibels, forKey: "targetSPL")
         defaults.set(menuBar, forKey: "menuBar")
     }
 }

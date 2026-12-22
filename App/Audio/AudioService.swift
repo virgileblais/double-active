@@ -23,18 +23,18 @@ actor AudioService {
     private var sink: InputSink?
     private let queue = DispatchQueue(label: "Double Active.analysis", qos: .userInitiated)
 
-    func start(route: AudioRoute) async throws -> MaskingSignal {
+    func start(route: AudioRoute, calibrated: Bool) async throws -> MaskingSignal {
         try Task.checkCancellation()
         guard route.output != nil else { throw AudioError.noOutput }
         guard let mic = route.input else { throw AudioError.noInput }
-        let signal = try MaskingSignal(sampleRate: 48000)
+        let signal = try MaskingSignal()
         do {
             // Opening the headset mic can switch the Bluetooth profile. Establish
             // capture before playback so we start against the resulting route.
             try startInput(mic, signal: signal)
             try Task.checkCancellation()
             guard AudioRoute.current() == route else { throw AudioError.routeChanged }
-            output = try AudioOutput(signal: signal)
+            output = try AudioOutput(signal: signal, calibrated: calibrated)
 
             // A successful start can still leave a driver stalled. Stay muted
             // until both devices are delivering buffers on this exact route.
@@ -48,7 +48,7 @@ actor AudioService {
             guard signal.outputFrames > 0 else { throw AudioError.outputUnavailable }
             return signal
         } catch {
-            stop()
+            await stop()
             throw error
         }
     }
@@ -79,9 +79,13 @@ actor AudioService {
         guard session.isRunning else { throw AudioError.inputStopped }
     }
 
-    func stop() {
-        output?.stop()
+    func apply(_ limit: SoundLimit) { output?.apply(limit) }
+
+    func stop() async {
+        output?.mute()
         input?.stopRunning()
+        if output != nil { try? await Task.sleep(for: .milliseconds(100)) }
+        output?.stop()
         output = nil
         input = nil
         sink = nil

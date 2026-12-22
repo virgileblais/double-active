@@ -2,8 +2,9 @@ import AVFoundation
 import Observation
 
 protocol AudioBackend: Actor {
-    func start(route: AudioRoute) async throws -> MaskingSignal
-    func stop()
+    func start(route: AudioRoute, calibrated: Bool) async throws -> MaskingSignal
+    func apply(_ limit: SoundLimit)
+    func stop() async
 }
 
 extension AudioService: AudioBackend {}
@@ -17,7 +18,12 @@ final class Player {
         didSet {
             guard oldValue != preferences else { return }
             preferences.save(to: defaults)
-            if phase == .playing { signal?.configure(preferences.mix) }
+            guard requested, oldValue.limit != preferences.limit else { return }
+            if oldValue.limit.enabled != preferences.limit.enabled {
+                reconcile()
+            } else if phase == .playing {
+                applyLimit()
+            }
         }
     }
     private(set) var phase = Phase.idle
@@ -35,6 +41,7 @@ final class Player {
     @ObservationIgnored private var transition: Task<Void, Never>?
     @ObservationIgnored private var startup: Task<MaskingSignal, Error>?
     @ObservationIgnored private var monitoring: Task<Void, Never>?
+    @ObservationIgnored private var adjustment: Task<Void, Never>?
     @ObservationIgnored private var failures = 0
 
     init(
@@ -101,6 +108,15 @@ final class Player {
 
     func waitForTransition() async {
         await transition?.value
+        await adjustment?.value
+    }
+
+    private func applyLimit() {
+        adjustment?.cancel()
+        adjustment = Task { [audio, limit = preferences.limit] in
+            guard !Task.isCancelled else { return }
+            await audio.apply(limit)
+        }
     }
 
     // Keep the play request through temporary disconnects. Only one transition
@@ -109,16 +125,13 @@ final class Player {
     private func reconcile() {
         startup?.cancel()
         monitoring?.cancel()
+        adjustment?.cancel()
         guard transition == nil else { return }
         transition = Task {
             defer { transition = nil }
             while true {
-                if let signal {
+                if signal != nil {
                     phase = requested ? .reconnecting : .stopping
-                    var faded = preferences.mix
-                    faded.level = 0
-                    signal.configure(faded)
-                    try? await Task.sleep(for: .milliseconds(120))
                     await audio.stop()
                     self.signal = nil
                 }
@@ -130,10 +143,10 @@ final class Player {
                 let reconnecting = phase != .idle
                 phase = reconnecting ? .reconnecting : .starting
                 let delay = reconnecting ? 250 * (1 << failures) : 0
-                let opening = Task { [audio, route] in
+                let opening = Task { [audio, route, calibrated = preferences.limit.enabled] in
                     // HAL publishes several events when Bluetooth profiles change.
                     if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
-                    return try await audio.start(route: route)
+                    return try await audio.start(route: route, calibrated: calibrated)
                 }
                 startup = opening
                 do {
@@ -142,7 +155,7 @@ final class Player {
                     guard requested, !opening.isCancelled, let signal else { continue }
                     refreshPermission()
                     guard requested else { continue }
-                    signal.configure(preferences.mix)
+                    applyLimit()
                     phase = .playing
                     monitor(signal)
                     return

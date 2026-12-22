@@ -6,10 +6,11 @@ private actor TestAudio: AudioBackend {
     private(set) var running: AudioRoute?
     private(set) var attempts = 0
     private var faults = 0
+    private var limited = true
 
     func failNext(_ count: Int) { faults = count }
 
-    func start(route: AudioRoute) throws -> MaskingSignal {
+    func start(route: AudioRoute, calibrated: Bool) throws -> MaskingSignal {
         precondition(running == nil && route.input != nil && route.output != nil)
         attempts += 1
         // Synchronous device setup can finish even when canceled.
@@ -20,7 +21,15 @@ private actor TestAudio: AudioBackend {
         }
         starts += 1
         running = route
-        return try MaskingSignal(sampleRate: 48000)
+        limited = calibrated
+        return try MaskingSignal()
+    }
+
+    private(set) var applied: SoundLimit?
+    func apply(_ limit: SoundLimit) {
+        precondition(running != nil)
+        precondition(limit.enabled == limited)
+        applied = limit
     }
 
     func stop() {
@@ -52,23 +61,36 @@ struct PlayerTests {
             defaults: defaults, audio: audio, currentRoute: { selected },
             authorization: { permission }
         )
-        precondition(player.needsSetup && player.preferences.mix == Mix())
+        precondition(player.needsSetup && player.preferences.limit == SoundLimit())
         player.toggle()
         precondition(!player.requested)
         permission = .authorized
         player.toggle()
         await player.waitForTransition()
         precondition(player.phase == .playing && player.route == a)
-        player.preferences.mix = Mix(protection: false, peak: -24)
+        player.preferences.limit.decibels = 45
+        await player.waitForTransition()
+        let applied = await audio.applied
+        precondition(applied?.decibels == 45)
         precondition(Preferences(defaults: defaults) == player.preferences)
         player.refreshRoute()
         let started = await audio.starts
         precondition(started == 1)
+        player.preferences.limit.enabled = false
+        await player.waitForTransition()
+        let off = await audio.applied
+        precondition(off?.enabled == false && player.phase == .playing)
+        player.preferences.limit.enabled = true
+        await player.waitForTransition()
+        let backOn = await audio.applied
+        precondition(backOn?.enabled == true && backOn?.decibels == 45)
 
         selected = b
         player.refreshRoute()
         await player.waitForTransition()
         let actual = await audio.running
+        let restored = await audio.applied
+        precondition(restored == player.preferences.limit)
         precondition(player.phase == .playing && actual == b && player.message == nil)
         selected = AudioRoute(output: nil, input: nil)
         player.refreshRoute()
@@ -121,6 +143,8 @@ struct PlayerTests {
         player.toggle()
         await player.waitForTransition()
         precondition(player.message != nil && player.phase == .idle && !player.requested)
+        defaults.set(110, forKey: "targetSPL")
+        precondition(Preferences(defaults: defaults).limit.decibels == SoundLimit.standard)
         let starts = await audio.starts
         let stops = await audio.stops
         precondition(stops == starts)

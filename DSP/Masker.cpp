@@ -67,20 +67,6 @@ struct AnalysisBand {
     }
 };
 
-struct Output {
-    float amplitude;
-    float ceiling;
-};
-static_assert(std::atomic<Output>::is_always_lock_free);
-
-float fullLevel(float ceiling) {
-    return std::min(0.16f, ceiling * 0.27f);
-}
-
-float peakFromDB(float db) {
-    return std::pow(10.0f, bounded(db, -60, 0, -18) / 20);
-}
-
 struct Voice {
     Bandpass mid, side;
     float normalization = 0;
@@ -89,15 +75,6 @@ struct Voice {
     float target = 0;
 };
 
-// Keep the transfer linear through the first 80% of the range. The rational
-// knee approaches the ceiling asymptotically and has a continuous first derivative.
-float limit(float x, float ceiling) {
-    const float magnitude = std::abs(x);
-    const float knee = ceiling * 0.8f;
-    if (magnitude <= knee) return x;
-    const float tail = ceiling - knee;
-    return std::copysign(ceiling - tail * tail / (tail + magnitude - knee), x);
-}
 } // namespace
 
 struct DAMasker {
@@ -110,23 +87,20 @@ struct DAMasker {
     // normalizes each snapshot and slews toward it sample by sample.
     std::atomic<float> spectrum[count]{};
     std::atomic<float> gains[count]{};
-    std::atomic<Output> output{Output{0, 0.125f}};
-    std::atomic<float> match{0};
     std::atomic<uint64_t> inputFrames{0}, outputFrames{0};
 
     // Render thread only
     Voice voices[count];
     uint32_t random;
-    float amplitude = 0;
     double gainStep, slew;
-    float volumeStep;
+    uint64_t lastInput = 0, stale = 0;
+    const uint64_t staleLimit;
 
-    DAMasker(double rate, uint32_t seed) : random(seed ? seed : 1) {
+    DAMasker(double rate, uint32_t seed) : random(seed ? seed : 1), staleLimit(uint64_t(rate)) {
         // A slow second stage runs at the output sample rate, with each voice
         // limited to 1 dB per second before common power normalization.
         gainStep = -std::expm1(-1 / (rate * 5));
         slew = std::expm1(std::log(10.0) / (20 * rate));
-        volumeStep = 1 - std::exp(-1 / (rate * 0.018));
         float total = 0;
         for (int i = 0; i < count; i++) {
             auto &v = voices[i];
@@ -190,7 +164,7 @@ struct DAMasker {
         }
         // Always leave some broadband noise. A loud environment (including
         // playback picked up by the mic) cannot raise the target RMS.
-        const float depth = 0.90f * match.load(relaxed) * std::min(1.0f, sum);
+        const float depth = 0.90f * std::min(1.0f, sum);
         const float scale = sum > 0 ? depth / sum : 0;
         for (auto &v : voices) {
             v.target = std::sqrt((1 - depth) * v.bed + scale * v.target);
@@ -204,18 +178,6 @@ DAMasker *DACreate(double rate, uint32_t seed) {
 
 void DADestroy(DAMasker *m) {
     delete m;
-}
-
-void DAConfigure(DAMasker *m, float level, float match, float peakDBFS) {
-    const float ceiling = peakFromDB(peakDBFS);
-    const float gain = std::pow(bounded(level, 0, 1, 0), 1.35f);
-    m->output.store({gain * fullLevel(ceiling), ceiling}, relaxed);
-    m->match.store(bounded(match, 0, 1, 0), relaxed);
-}
-
-float DAUncappedLevel(float level, float peakDBFS) {
-    const float headroom = fullLevel(peakFromDB(peakDBFS)) / fullLevel(1);
-    return bounded(level, 0, 1, 0) * std::pow(headroom, 1 / 1.35f);
 }
 
 void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stride, double rate) {
@@ -242,11 +204,20 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
     m->inputFrames.fetch_add(frames, relaxed);
 }
 
-void DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
+bool DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
+    if (!frames) return false;
+    const uint64_t input = m->inputFrames.load(relaxed);
+    m->stale = input == m->lastInput ? m->stale + frames : 0;
+    m->lastInput = input;
+    if (!input || m->stale >= m->staleLimit) {
+        std::fill_n(left, frames, 0);
+        std::fill_n(right, frames, 0);
+        m->outputFrames.fetch_add(frames, relaxed);
+        return false;
+    }
+
     m->setTargets();
-    if (frames == 0) return;
     float normalization = 1;
-    const auto [target, ceiling] = m->output.load(relaxed);
     for (uint32_t n = 0; n < frames; n++) {
         float mid = 0, side = 0, power = 0;
         for (auto &v : m->voices) {
@@ -259,18 +230,21 @@ void DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
             mid += weight * float(v.mid.process(m->noise()));
             side += weight * float(v.side.process(m->noise()));
         }
-        m->amplitude += (target - m->amplitude) * m->volumeStep;
         // Keep the sound centered, with a little stereo width. Coefficients
         // have unit squared norm so either channel has the requested RMS.
         // Keep total power constant through a long change in timbre.
         normalization = 1 / std::sqrt(power);
         mid *= 0.916515f * normalization;
         side *= 0.4f * normalization;
-        left[n] = limit((mid + side) * m->amplitude, ceiling);
-        right[n] = limit((mid - side) * m->amplitude, ceiling);
+        // Fixed input headroom for PHASE normalization. The SPL target is
+        // applied downstream by the device-aware mixer, never as a PCM peak.
+        constexpr float rms = 0.04f;
+        left[n] = (mid + side) * rms;
+        right[n] = (mid - side) * rms;
     }
     for (int i = 0; i < count; i++) m->gains[i].store(float(m->voices[i].gain) * normalization, relaxed);
     m->outputFrames.fetch_add(frames, relaxed);
+    return true;
 }
 
 float DABandHz(int i) {
