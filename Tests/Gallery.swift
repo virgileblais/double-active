@@ -3,8 +3,8 @@ import SwiftUI
 // Renders only our own views into local bitmaps, without accessing a display,
 // running a microphone, registering a shortcut or touching the user's defaults.
 private actor PreviewAudio: AudioBackend {
-    func start(inputID: String?, outputUID: String) throws -> AudioFeed {
-        AudioFeed(signal: try MaskingSignal(sampleRate: 48000), microphone: "Built-in Microphone", outputID: 1)
+    func start(route: AudioRoute) throws -> MaskingSignal {
+        try MaskingSignal(sampleRate: 48000)
     }
     func stop() {}
 }
@@ -19,17 +19,19 @@ struct Gallery {
         let suite = "Gallery.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        let player = Player(defaults: defaults, authorization: { .notDetermined })
+        let device = AudioEndpoint(id: 1, uid: "demo", name: "AirPods Max", transport: 0)
+        let route = AudioRoute(output: device, input: device)
+        let player = Player(defaults: defaults, currentRoute: { route }, authorization: { .notDetermined })
         try render("Setup", SetupView(player: player).frame(width: 484, height: 448).background(Soundscape()))
-        let denied = Player(defaults: defaults, authorization: { .denied })
+        let denied = Player(defaults: defaults, currentRoute: { route }, authorization: { .denied })
         try render("Denied", SetupView(player: denied).frame(width: 484, height: 448).background(Soundscape()))
-        let ready = Player(defaults: defaults, audio: PreviewAudio(), authorization: { .authorized })
+        let ready = Player(defaults: defaults, audio: PreviewAudio(), currentRoute: { route }, authorization: { .authorized })
         try render("Player", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
         ready.toggle()
         await ready.waitForTransition()
         try render("Playing", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
-        try render("Mix", SpectrumView(signal: ready.feed!.signal).background(.background))
-        ready.pause(reason: AudioError.outputUnavailable.localizedDescription, suggestOutput: true)
+        try render("Mix", SpectrumView(signal: ready.signal!).background(.background))
+        ready.pause(reason: AudioError.outputUnavailable.localizedDescription)
         await ready.waitForTransition()
         try render("OutputIssue", PlayerView(player: ready).frame(width: 484, height: 448).background(Soundscape()))
         try render("Limit", LimitControls(player: ready).padding(20).frame(width: 324).background(.background))

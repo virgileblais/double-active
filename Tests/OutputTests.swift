@@ -1,26 +1,15 @@
 import AVFoundation
 
-// Exercises actual audio units with a zero gain. Never requests the mic and
-// never changes the computer's volume, sample rate or default device.
+// Run the real output path with silence. Never open a microphone or change
+// the system volume, sample rate or default devices.
 @main
 struct OutputTests {
     @MainActor
-    static func main() async {
-        do {
-            try await checkDevices()
-        } catch {
-            print("Audio test failed. Ensure the Mac is awake with an available output. \(error.localizedDescription)")
-            exit(1)
-        }
-    }
-
-    @MainActor
-    static func checkDevices() async throws {
+    static func main() async throws {
         let route = RouteObserver()
-        guard let original = OutputDevice.resolve("") else { throw AudioError.noOutput }
         let selected = AudioRoute.current()
-        precondition(selected.output?.id == original)
-        if let output = selected.output, let mic = selected.input, output.bluetooth {
+        guard let output = selected.output else { throw AudioError.noOutput }
+        if let mic = selected.input, output.bluetooth {
             let address = output.uid.dropLast(":output".count)
             if output.uid.hasSuffix(":output"), mic.uid == address + ":input" {
                 precondition(mic.microphone()?.uniqueID == mic.uid)
@@ -30,28 +19,19 @@ struct OutputTests {
         route.observe {}
         defer { route.stop() }
 
-        let builtIn = OutputDevice.available().first(where: \.isBuiltIn)
-        precondition(OutputDevice.resolve("missing-output-device") == nil)
-        let uid = builtIn?.id ?? ""
-        let first = AudioService()
-        let second = AudioService()
-        let a = try await first.start(inputID: nil, outputUID: uid)
-        let b = try await second.start(inputID: nil, outputUID: uid)
-        try await Task.sleep(for: .milliseconds(600))
-        precondition(a.outputID == OutputDevice.resolve(uid))
-        precondition(a.signal.outputFrames > 0 && b.signal.outputFrames > 0)
-        precondition(a.signal.inputFrames == 0 && b.signal.inputFrames == 0)
-        await first.stop()
-        let count = b.signal.outputFrames
+        let a = try MaskingSignal(sampleRate: 48000)
+        let b = try MaskingSignal(sampleRate: 48000)
+        let first = try AudioOutput(signal: a)
+        let second = try AudioOutput(signal: b)
+        try await Task.sleep(for: .milliseconds(700))
+        precondition(a.outputFrames > 0 && b.outputFrames > 0)
+        precondition(a.inputFrames == 0 && b.inputFrames == 0)
+        first.stop()
+        let count = b.outputFrames
         try await Task.sleep(for: .milliseconds(400))
-        await second.stop()
-        precondition(b.signal.outputFrames > count)
-        precondition(OutputDevice.resolve("") == original)
-        print("PASS: concurrent silent output sessions on the selected device, no microphone frames")
-
-        let standard = try await first.start(inputID: nil, outputUID: "")
-        precondition(standard.outputID == original && standard.signal.outputFrames > 0)
-        await first.stop()
-        print("PASS: system default output")
+        second.stop()
+        precondition(b.outputFrames > count)
+        precondition(AudioRoute.current() == selected)
+        print("PASS: concurrent silent streams, unchanged system route, no microphone frames")
     }
 }

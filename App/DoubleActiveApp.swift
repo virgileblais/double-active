@@ -84,7 +84,7 @@ private struct QuickMenu: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let outputRoute = RouteObserver()
+    private let routeObserver = RouteObserver()
     static var openMain: (() -> Void)?
 
     static func toggleFromSystem() async {
@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        outputRoute.observe { Player.shared.refreshOutputs() }
+        routeObserver.observe { Player.shared.refreshRoute() }
         GlobalShortcut.shared.install { Task { await AppDelegate.toggleFromSystem() } }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil
@@ -107,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         Player.shared.refreshPermission()
+        Player.shared.refreshRoute()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -123,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        outputRoute.stop()
+        routeObserver.stop()
     }
 
     @objc private func sleep() {

@@ -115,73 +115,27 @@ struct GeneralSettings: View {
 
 struct SoundSettings: View {
     @Bindable var player: Player
-    @State private var inputs: [Microphone] = []
-
     var body: some View {
         Form {
-            Section {
-                if player.permission == .authorized {
-                    Picker("Microphone", selection: $player.preferences.inputID) {
-                        Text("Automatic").tag("")
-                        ForEach(inputs) { input in
-                            Text(input.name).tag(input.id)
-                        }
-                        if !player.preferences.inputID.isEmpty,
-                            !inputs.contains(where: { $0.id == player.preferences.inputID }) {
-                            Text("Disconnected").tag(player.preferences.inputID)
-                        }
-                    }
-                } else if player.permission == .notDetermined {
-                    Button("Allow Microphone Access…") { Task { await player.requestMicrophone() } }
-                        .disabled(player.requestingAccess)
-                } else {
-                    Button("Open Microphone Settings…") { PermissionGuide.shared.show(for: player) }
-                }
-            } header: {
-                Text("Adaptive Masking")
-            } footer: {
-                Text("Automatic uses the microphone on your sound output when available. Bluetooth audio quality can change while its microphone is in use.")
-            }
-            Section("Output") {
-                OutputPicker(player: player)
+            Section("Sound Level") {
                 LimitControls(player: player)
                     .padding(.vertical, 5)
             }
+            Section {
+                LabeledContent("Output", value: player.route.output?.name ?? "Unavailable")
+                LabeledContent("Microphone", value: player.route.input?.name ?? "Unavailable")
+                if player.permission == .notDetermined {
+                    Button("Allow Microphone Access…") { Task { await player.requestMicrophone() } }
+                        .disabled(player.requestingAccess)
+                } else if player.permission == .denied {
+                    Button("Open Microphone Settings…") { PermissionGuide.shared.show(for: player) }
+                }
+            } header: {
+                Text("System Devices")
+            } footer: {
+                Text("Double Active follows your Mac’s output and uses its microphone when available. Bluetooth audio quality may change while the microphone is in use.")
+            }
         }
         .formStyle(.grouped)
-        .onAppear {
-            refreshInputs()
-            player.refreshOutputs()
-        }
-        .onChange(of: player.permission) { refreshInputs() }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in
-            refreshInputs()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in
-            refreshInputs()
-        }
-    }
-
-    private func refreshInputs() {
-        guard player.permission == .authorized else { inputs = []; return }
-        inputs = Microphone.devices().map { Microphone(id: $0.uniqueID, name: $0.localizedName) }
-    }
-}
-
-
-struct OutputPicker: View {
-    @Bindable var player: Player
-
-    var body: some View {
-        Picker("Play through", selection: $player.preferences.outputUID) {
-            Text("System Default").tag("")
-            ForEach(player.outputs) { device in
-                Text(device.name).tag(device.id)
-            }
-            let selected = player.preferences.outputUID
-            if !selected.isEmpty && !player.outputs.contains(where: { $0.id == selected }) {
-                Text("Disconnected").tag(selected)
-            }
-        }
     }
 }

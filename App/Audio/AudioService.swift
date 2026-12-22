@@ -1,87 +1,52 @@
 import AVFoundation
-import CoreAudio
 
 enum AudioError: LocalizedError {
-    case noInput, noOutput, unsupportedFormat, inputStopped, outputStopped, outputUnavailable
+    case noInput, noOutput, unsupportedFormat, inputStopped, outputUnavailable, routeChanged
 
     var errorDescription: String? {
         switch self {
-        case .noInput: "Microphone unavailable. Check Sound settings."
-        case .noOutput: "Output disconnected."
-        case .outputUnavailable: "Couldn’t start this output."
-        case .unsupportedFormat: "This audio device uses an unsupported format."
-        case .inputStopped: "The microphone stopped responding."
-        case .outputStopped: "Audio output changed. Check your volume before playing again."
+        case .noInput: "Waiting for a microphone"
+        case .noOutput: "Waiting for an audio output"
+        case .outputUnavailable: "Couldn’t start audio. Check Sound in System Settings."
+        case .unsupportedFormat: "This device uses an unsupported audio format."
+        case .inputStopped: "Couldn’t hear the microphone. Check Sound in System Settings."
+        case .routeChanged: "Reconnecting…"
         }
     }
 }
 
-struct Microphone: Identifiable, Hashable, Sendable {
-    let id: String
-    let name: String
-
-    static func devices() -> [AVCaptureDevice] {
-        AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified
-        ).devices
-    }
-
-    static func resolve(_ id: String) -> AVCaptureDevice? {
-        if id.isEmpty { return AudioRoute.current().input?.microphone() }
-        return devices().first { $0.uniqueID == id }
-    }
-}
-
-struct AudioFeed: Sendable {
-    let signal: MaskingSignal
-    let microphone: String?
-    let outputID: AudioDeviceID
-}
-
-// startRunning and stopRunning are blocking. Serialize them away from both
-// the main actor and the two independent audio callbacks.
+// AVCaptureSession start/stop are blocking. Only this actor owns the session.
+// The serial capture delegate and render callback share the lock-free signal.
 actor AudioService {
-    private var output: AVAudioEngine?
+    private var output: AudioOutput?
     private var input: AVCaptureSession?
     private var sink: InputSink?
     private let queue = DispatchQueue(label: "Double Active.analysis", qos: .userInitiated)
 
-    func start(inputID: String?, outputUID: String) async throws -> AudioFeed {
+    func start(route: AudioRoute) async throws -> MaskingSignal {
         try Task.checkCancellation()
-        guard let outputID = OutputDevice.resolve(outputUID) else { throw AudioError.noOutput }
-        let engine = AVAudioEngine()
-        if !outputUID.isEmpty { try OutputDevice.select(outputID, on: engine.outputNode) }
-        let hardware = engine.outputNode.outputFormat(forBus: 0)
-        guard hardware.channelCount > 0, hardware.sampleRate > 0,
-            let format = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: 2)
-        else { throw AudioError.noOutput }
-
-        let signal = try MaskingSignal(sampleRate: hardware.sampleRate)
-        try signal.attach(to: engine, format: format)
-
-        var deviceName: String?
+        guard route.output != nil else { throw AudioError.noOutput }
+        guard let mic = route.input else { throw AudioError.noInput }
+        let signal = try MaskingSignal(sampleRate: 48000)
         do {
-            engine.prepare()
-            do {
-                try engine.start()
-            } catch {
-                throw AudioError.outputUnavailable
-            }
-            output = engine
-            // Some devices report a successful start but never request audio.
-            // Stay muted and keep the microphone closed until render begins.
-            for _ in 0..<100 {
-                if signal.outputFrames > 0 { break }
+            // Opening the headset mic can switch the Bluetooth profile. Establish
+            // capture before playback so we start against the resulting route.
+            try startInput(mic, signal: signal)
+            try Task.checkCancellation()
+            guard AudioRoute.current() == route else { throw AudioError.routeChanged }
+            output = try AudioOutput(signal: signal)
+
+            // A successful start can still leave a driver stalled. Stay muted
+            // until both devices are delivering buffers on this exact route.
+            for _ in 0..<125 {
+                if signal.inputFrames > 0 && signal.outputFrames > 0 { break }
                 try await Task.sleep(for: .milliseconds(20))
             }
+            try Task.checkCancellation()
+            guard AudioRoute.current() == route else { throw AudioError.routeChanged }
+            guard signal.inputFrames > 0 else { throw AudioError.inputStopped }
             guard signal.outputFrames > 0 else { throw AudioError.outputUnavailable }
-            try Task.checkCancellation()
-            if let inputID {
-                deviceName = try startInput(id: inputID, signal: signal)
-            }
-            try Task.checkCancellation()
-            guard OutputDevice.resolve(outputUID) == outputID else { throw AudioError.outputStopped }
-            return AudioFeed(signal: signal, microphone: deviceName, outputID: outputID)
+            return signal
         } catch {
             stop()
             throw error
@@ -94,9 +59,9 @@ actor AudioService {
         return destination
     }
 
-    private func startInput(id: String, signal: MaskingSignal) throws -> String {
+    private func startInput(_ mic: AudioEndpoint, signal: MaskingSignal) throws {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
-            let device = Microphone.resolve(id)
+              let device = mic.microphone()
         else { throw AudioError.noInput }
 
         let session = AVCaptureSession()
@@ -112,7 +77,6 @@ actor AudioService {
         input = session
         session.startRunning()
         guard session.isRunning else { throw AudioError.inputStopped }
-        return device.localizedName
     }
 
     func stop() {

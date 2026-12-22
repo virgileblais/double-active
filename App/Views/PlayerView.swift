@@ -10,10 +10,10 @@ struct PlayerView: View {
                 .font(.system(size: 32, weight: .semibold, design: .rounded))
             status
                 .frame(height: 32)
-            Waveform(signal: player.feed?.signal)
+            Waveform(signal: player.signal)
                 .frame(height: 182)
                 .overlay {
-                    if player.feed != nil {
+                    if player.signal != nil {
                         Button { showingSpectrum = true } label: {
                             Color.clear.contentShape(Rectangle())
                         }
@@ -23,7 +23,7 @@ struct PlayerView: View {
                     }
                 }
                 .popover(isPresented: $showingSpectrum) {
-                    if let signal = player.feed?.signal { SpectrumView(signal: signal) }
+                    if let signal = player.signal { SpectrumView(signal: signal) }
                 }
                 .onChange(of: player.requested) { if !player.requested { showingSpectrum = false } }
             controls
@@ -36,16 +36,14 @@ struct PlayerView: View {
     private var status: some View {
         Group {
             if let message = player.message {
-                HStack(spacing: 10) {
-                    Text(message)
-                        .foregroundStyle(.orange)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                    if player.suggestOutput {
-                        Menu("Choose Output") { OutputPicker(player: player).pickerStyle(.inline) }
-                            .fixedSize()
-                    }
-                }
+                Text(message)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            } else if player.phase == .waiting {
+                Text((player.route.output == nil ? AudioError.noOutput : .noInput).localizedDescription)
+            } else if player.phase == .reconnecting {
+                Text("Reconnecting…")
             } else if player.phase == .starting {
                 Text("Starting…")
             } else if player.phase == .stopping {
@@ -53,7 +51,7 @@ struct PlayerView: View {
             } else if player.phase == .playing {
                 Button { showingSpectrum = true } label: {
                     HStack(spacing: 8) {
-                        Text(player.feed?.microphone ?? "").lineLimit(1)
+                        Text(player.route.input?.name ?? "").lineLimit(1)
                         Image(systemName: "chart.bar.fill").foregroundStyle(.cyan)
                     }
                 }
