@@ -114,7 +114,10 @@ extension WaveformRenderer {
         float3 ambient = ribbon(v.ambient,x,y,height,scale,true,style);
         float3 masking = ribbon(v.masking,x,y,height,scale,false,style);
         float focus = style.z >= 0 ? 0.75f+0.75f*glow((x-style.z)*17.f) : 1;
-        float3 color = saturate((ambient+masking)*focus);
+        // Let scattered light fall away outside the largest possible fold.
+        // Otherwise the glow ends abruptly at the edge of the Metal view.
+        float falloff = 1.f - smoothstep(0.39f, 0.50f, abs(y)*scale/dimensions.y);
+        float3 color = saturate((ambient+masking)*focus) * falloff;
         return float4(color, max(max(color.r, color.g), color.b));
     }
     """#

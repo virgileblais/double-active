@@ -47,7 +47,7 @@ gallery: .build/Gallery
 	"$(shell xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" App/AppIcon.icon --export-image --output-file .build/Icon.png --platform macOS --rendition Default --width 512 --height 512 --scale 1
 	.build/Gallery
 
-.build/Gallery: Tests/Gallery.swift $(wildcard App/*/*.swift) .build/Masker.o
+.build/Gallery: Tests/Gallery.swift Tests/WaveformCapture.swift $(wildcard App/*/*.swift) .build/Masker.o
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Masker.h $^ -lc++ -o $@
 
 .build/ShortcutTests: Tests/ShortcutTests.swift App/System/GlobalShortcut.swift

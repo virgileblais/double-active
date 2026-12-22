@@ -24,7 +24,7 @@ void DAAnalyze(DAMasker *masker, const float *samples, uint32_t frames,
 // Returns false and fills both channels with silence without a live input.
 bool DARender(DAMasker *masker, float *left, float *right, uint32_t frames);
 
-// Enable the extra stereo analysis only while the chart is visible.
+// Enable the extra stereo analysis only while the waveform is visible.
 // Measurements are short-term mean-square signal power, before calibration.
 void DASetMetering(DAMasker *masker, bool enabled);
 float DAInputPower(const DAMasker *masker, int band);
