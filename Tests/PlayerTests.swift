@@ -1,25 +1,41 @@
 import AVFoundation
 
 private actor TestAudio: AudioBackend {
-    var starts = 0
-    var stops = 0
-    var running = false
+    private(set) var starts = 0
+    private(set) var stops = 0
+    private(set) var running: AudioRoute?
+    private(set) var attempts = 0
+    private var faults = 0
+    private var limited = true
 
-    func start(inputID: String?, outputUID: String) throws -> AudioFeed {
-        precondition(!running)
+    func failNext(_ count: Int) { faults = count }
+
+    func start(route: AudioRoute, calibrated: Bool) throws -> MaskingSignal {
+        precondition(running == nil && !route.muted && route.input != nil && route.output != nil)
+        attempts += 1
+        // Synchronous device setup can finish even when canceled.
+        Thread.sleep(forTimeInterval: 0.035)
+        if faults > 0 {
+            faults -= 1
+            throw AudioError.outputUnavailable
+        }
         starts += 1
-        // Simulate synchronous device setup on the audio actor.
-        Thread.sleep(forTimeInterval: 0.03)
-        if outputUID == "missing" { throw AudioError.noOutput }
-        if inputID == "unavailable" { throw AudioError.noInput }
-        running = true
-        return AudioFeed(signal: try MaskingSignal(sampleRate: 48000), microphone: inputID, outputID: 1)
+        running = route
+        limited = calibrated
+        return try MaskingSignal()
+    }
+
+    private(set) var applied: SoundLimit?
+    func apply(_ limit: SoundLimit) {
+        precondition(running != nil)
+        precondition(limit.enabled == limited)
+        applied = limit
     }
 
     func stop() {
-        precondition(running)
+        precondition(running != nil)
         stops += 1
-        running = false
+        running = nil
     }
 }
 
@@ -31,73 +47,126 @@ struct PlayerTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let audio = TestAudio()
-        let denied = Player(defaults: defaults, audio: audio, authorization: { .denied })
-        precondition(denied.needsSetup && denied.preferences.mix == Mix())
-        denied.toggle()
-        precondition(!denied.requested)
-        denied.choose(.steady)
-        denied.toggle()
-        await denied.waitForTransition()
-        precondition(denied.phase == .playing && denied.feed?.microphone == nil)
-        denied.choose(.adaptive)
-        await denied.waitForTransition()
-        precondition(denied.needsSetup && denied.phase == .idle)
-        let player = Player(defaults: defaults, audio: audio, authorization: { .authorized })
-        precondition(!player.needsSetup)
+        let local = AudioEndpoint(id: 1, uid: "speaker", name: "Speakers", transport: 0)
+        let headset = AudioEndpoint(id: 2, uid: "USB", name: "Headset", transport: 0)
+        let a = AudioRoute(output: local, input: local)
+        let b = AudioRoute(output: headset, input: headset)
+        var selected = a
+        var permission = AVAuthorizationStatus.denied
+        // Legacy selections must not bypass permission or override the system route.
+        defaults.set("Steady", forKey: "mode")
+        defaults.set(0, forKey: "level")
+        defaults.set("old", forKey: "outputUID")
+        let player = Player(
+            defaults: defaults, audio: audio, currentRoute: { selected },
+            authorization: { permission }
+        )
+        precondition(player.needsSetup && player.preferences.limit == SoundLimit())
+        player.toggle()
+        precondition(!player.requested)
+        permission = .authorized
+        player.toggle()
+        await player.waitForTransition()
+        precondition(player.phase == .playing && player.route == a)
+        player.preferences.limit.decibels = 45
+        await player.waitForTransition()
+        let applied = await audio.applied
+        precondition(applied?.decibels == 45)
+        precondition(Preferences(defaults: defaults) == player.preferences)
+        player.refreshRoute()
+        let started = await audio.starts
+        precondition(started == 1)
+        player.preferences.limit.enabled = false
+        await player.waitForTransition()
+        let off = await audio.applied
+        precondition(off?.enabled == false && player.phase == .playing)
+        player.preferences.limit.enabled = true
+        await player.waitForTransition()
+        let backOn = await audio.applied
+        precondition(backOn?.enabled == true && backOn?.decibels == 45)
+
+        selected = b
+        player.refreshRoute()
+        await player.waitForTransition()
+        let actual = await audio.running
+        let restored = await audio.applied
+        precondition(restored == player.preferences.limit)
+        precondition(player.phase == .playing && actual == b && player.message == nil)
+        selected.muted = true
+        player.refreshRoute()
+        await player.waitForTransition()
+        let muted = await audio.running
+        precondition(player.phase == .waiting && player.requested && muted == nil)
+        selected.muted = false
+        player.refreshRoute()
+        await player.waitForTransition()
+        precondition(player.phase == .playing)
+        selected = AudioRoute(output: nil, input: nil)
+        player.refreshRoute()
+        await player.waitForTransition()
+        let waiting = await audio.running
+        precondition(player.requested && player.phase == .waiting && waiting == nil)
+        selected = a
+        player.refreshRoute()
+        await player.waitForTransition()
+        precondition(player.phase == .playing && player.route == a)
+        selected = b
+        player.refreshRoute()
+        player.pause()
+        await player.waitForTransition()
+        precondition(player.phase == .idle && !player.requested && player.signal == nil)
+
         player.toggle()
         while player.phase != .starting { await Task.yield() }
-        player.preferences.inputID = "new"
+        try await Task.sleep(for: .milliseconds(10))
+        selected = a
+        player.refreshRoute()
         await player.waitForTransition()
-        precondition(player.feed?.microphone == "new" && player.phase == .playing)
-        player.preferences.mix = Mix(level: 0.6, match: 0.25, protection: false, peak: -24)
-        precondition(Preferences(defaults: defaults) == player.preferences)
-        player.scheduleStop(after: 10)
-        player.choose(.steady)
+        let afterSwitch = await audio.running
+        precondition(afterSwitch == a && player.requested && player.phase == .playing)
+        permission = .denied
+        player.refreshPermission()
         await player.waitForTransition()
-        precondition(player.stopDate != nil && player.feed?.microphone == nil)
-        player.scheduleStop(after: 0.02)
-        try await Task.sleep(for: .milliseconds(100))
-        await player.waitForTransition()
-        precondition(player.phase == .idle && !player.requested && player.stopDate == nil)
-        player.preferences.inputID = "unavailable"
-        player.choose(.adaptive)
-        player.toggle()
-        await player.waitForTransition()
-        precondition(player.message != nil && player.phase == .idle && !player.requested)
-
-        player.preferences.inputID = ""
+        precondition(player.needsSetup && !player.requested && player.signal == nil)
+        permission = .authorized
         player.toggle()
         while player.phase != .starting { await Task.yield() }
         player.pause()
         await player.waitForTransition()
-        precondition(player.phase == .idle && player.feed == nil)
+        precondition(player.phase == .idle && player.signal == nil)
+
+        selected.muted = true
         player.toggle()
         await player.waitForTransition()
-        try await Task.sleep(for: .milliseconds(3350))
+        precondition(player.phase == .waiting && player.signal == nil)
+        player.pause()
+        selected.muted = false
+        player.refreshRoute()
         await player.waitForTransition()
-        precondition(player.message == AudioError.inputStopped.localizedDescription && !player.requested)
-        player.choose(.steady)
+        precondition(!player.requested && player.phase == .idle)
+
+        await audio.failNext(1)
         player.toggle()
         await player.waitForTransition()
-        player.preferences.outputUID = "missing"
+        precondition(player.phase == .playing && player.message == nil)
+        let beforeStall = await audio.attempts
+        // A stalled stream is reopened without requiring another Play.
+        try await Task.sleep(for: .milliseconds(3100))
         await player.waitForTransition()
-        precondition(!player.requested && player.feed == nil)
+        let afterStall = await audio.attempts
+        precondition(afterStall > beforeStall && player.requested)
+        player.pause()
+        await player.waitForTransition()
+
+        await audio.failNext(4)
         player.toggle()
         await player.waitForTransition()
-        precondition(player.suggestOutput && player.message != nil && player.phase == .idle)
-        player.preferences.outputUID = "speaker"
-        await player.waitForTransition()
-        precondition(player.message == nil && !player.suggestOutput && !player.requested)
-        player.preferences.mix = Mix()
-        player.disableLimit()
-        precondition(!player.preferences.mix.protection && player.preferences.mix.level < 0.2)
+        precondition(player.message != nil && player.phase == .idle && !player.requested)
+        defaults.set(110, forKey: "targetSPL")
+        precondition(Preferences(defaults: defaults).limit.decibels == SoundLimit.standard)
         let starts = await audio.starts
         let stops = await audio.stops
-        precondition(stops == starts - 2) // One failed input and one failed output.
-        defaults.set(12.0, forKey: "peak")
-        defaults.set(Double.nan, forKey: "level")
-        let sanitized = Preferences(defaults: defaults)
-        precondition(sanitized.mix.peak == -18 && sanitized.mix.level == 0.45)
-        print("PASS: setup, session races, timers, microphone loss, failure recovery and preferences")
+        precondition(stops == starts)
+        print("PASS: permission, route races, mute, reconnect, device loss, pause, revocation and retry bounds")
     }
 }

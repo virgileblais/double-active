@@ -1,6 +1,7 @@
 .PHONY: test
 
-test: .build/MaskerTests .build/EngineTests .build/PlayerTests .build/ShortcutTests
+test: .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/ShortcutTests
+	.build/RouteTests
 	.build/MaskerTests
 	.build/EngineTests
 	.build/PlayerTests
@@ -16,6 +17,10 @@ AUDIO_SOURCES = $(wildcard App/Audio/*.swift)
 .build/Masker.o: DSP/Masker.cpp DSP/Masker.h
 	mkdir -p .build
 	xcrun clang++ -std=c++17 -mmacosx-version-min=26.0 -O2 -c $< -o $@
+
+.build/RouteTests: Tests/RouteTests.swift App/Audio/AudioRoute.swift
+	mkdir -p .build
+	xcrun swiftc $(SWIFT_FLAGS) $^ -o $@
 
 .build/EngineTests: Tests/EngineTests.swift $(AUDIO_SOURCES) .build/Masker.o
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Masker.h $^ -lc++ -o $@

@@ -8,11 +8,11 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("General", systemImage: "gearshape", value: 0) {
-                GeneralSettings(player: player)
-            }
-            Tab("Sound", systemImage: "waveform", value: 1) {
+            Tab("Sound", systemImage: "waveform", value: 0) {
                 SoundSettings(player: player)
+            }
+            Tab("General", systemImage: "gearshape", value: 1) {
+                GeneralSettings(player: player)
             }
         }
         .frame(width: 470, height: 440)
@@ -42,7 +42,7 @@ struct GeneralSettings: View {
                 }
                 Toggle("Show in menu bar", isOn: $player.preferences.menuBar)
             } footer: {
-                Text("Double Active opens paused. Your microphone stays off until you play in Adaptive mode.")
+                Text("Double Active opens paused. Your microphone stays off until you press Play.")
             }
             Section {
                 LabeledContent("Play or pause") {
@@ -115,84 +115,24 @@ struct GeneralSettings: View {
 
 struct SoundSettings: View {
     @Bindable var player: Player
-    @State private var inputs: [Microphone] = []
-
     var body: some View {
         Form {
+            LimitControls(player: player)
             Section {
-                if player.permission == .authorized {
-                    Picker("Microphone", selection: $player.preferences.inputID) {
-                        Text("Automatic").tag("")
-                        ForEach(inputs) { input in
-                            Text(input.name).tag(input.id)
-                        }
-                        if !player.preferences.inputID.isEmpty,
-                            !inputs.contains(where: { $0.id == player.preferences.inputID }) {
-                            Text("Disconnected").tag(player.preferences.inputID)
-                        }
-                    }
-                } else if player.permission == .notDetermined {
+                LabeledContent("Output", value: player.route.output?.name ?? "Unavailable")
+                LabeledContent("Microphone", value: player.route.input?.name ?? "Unavailable")
+                if player.permission == .notDetermined {
                     Button("Allow Microphone Access…") { Task { await player.requestMicrophone() } }
                         .disabled(player.requestingAccess)
-                } else {
+                } else if player.permission == .denied {
                     Button("Open Microphone Settings…") { PermissionGuide.shared.show(for: player) }
                 }
-                HStack {
-                    Text("Matching strength")
-                    Spacer()
-                    Slider(value: $player.preferences.mix.match, in: 0.1...1)
-                        .labelsHidden()
-                        .accessibilityLabel("Matching strength")
-                        .frame(maxWidth: 160)
-                    Text(player.preferences.mix.match, format: .percent.precision(.fractionLength(0)))
-                        .monospacedDigit()
-                        .frame(width: 42, alignment: .trailing)
-                }
             } header: {
-                Text("Adaptive Masking")
+                Text("System Devices")
             } footer: {
-                Text("Automatic prefers the built-in microphone to keep Bluetooth headphone playback clear. Other apps can still use the microphone.")
-            }
-            Section("Output") {
-                OutputPicker(player: player)
-                LimitControls(player: player)
-                    .padding(.vertical, 5)
+                Text("Double Active follows your Mac’s output and uses its microphone when available. Bluetooth audio quality may change while the microphone is in use.")
             }
         }
         .formStyle(.grouped)
-        .onAppear {
-            refreshInputs()
-            player.refreshOutputs()
-        }
-        .onChange(of: player.permission) { refreshInputs() }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in
-            refreshInputs()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in
-            refreshInputs()
-        }
-    }
-
-    private func refreshInputs() {
-        guard player.permission == .authorized else { inputs = []; return }
-        inputs = Microphone.devices().map { Microphone(id: $0.uniqueID, name: $0.localizedName) }
-    }
-}
-
-
-struct OutputPicker: View {
-    @Bindable var player: Player
-
-    var body: some View {
-        Picker("Play through", selection: $player.preferences.outputUID) {
-            Text("System Default").tag("")
-            ForEach(player.outputs) { device in
-                Text(device.name).tag(device.id)
-            }
-            let selected = player.preferences.outputUID
-            if !selected.isEmpty && !player.outputs.contains(where: { $0.id == selected }) {
-                Text("Disconnected").tag(selected)
-            }
-        }
     }
 }

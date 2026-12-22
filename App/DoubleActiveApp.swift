@@ -19,10 +19,6 @@ struct DoubleActiveApp: App {
                 Button(player.requested ? "Pause Masking" : "Play Masking") { player.toggle() }
                     .disabled(player.needsSetup)
                     .keyboardShortcut("p", modifiers: [.command, .shift])
-                Divider()
-                ForEach(MaskingMode.allCases) { mode in
-                    Button(mode.rawValue) { player.choose(mode) }
-                }
             }
         }
 
@@ -73,11 +69,6 @@ private struct QuickMenu: View {
                    systemImage: player.requested ? "pause.fill" : "play.fill") {
                 player.toggle()
             }
-            if let date = player.stopDate {
-                Button("Cancel Timer (\(date.formatted(date: .omitted, time: .shortened)))") {
-                    player.scheduleStop(after: nil)
-                }
-            }
             Divider()
         }
         Button("Open Double Active") {
@@ -93,7 +84,7 @@ private struct QuickMenu: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let outputRoute = OutputRoute()
+    private let routeObserver = RouteObserver()
     static var openMain: (() -> Void)?
 
     static func toggleFromSystem() async {
@@ -107,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        outputRoute.observe { Player.shared.refreshOutputs() }
+        routeObserver.observe { Player.shared.refreshRoute() }
         GlobalShortcut.shared.install { Task { await AppDelegate.toggleFromSystem() } }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil
@@ -116,13 +107,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         Player.shared.refreshPermission()
+        Player.shared.refreshRoute()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let player = Player.shared
-        guard player.phase == .playing || player.phase == .stopping else { return .terminateNow }
+        guard player.requested || player.phase != .idle else { return .terminateNow }
         player.pause()
         Task {
             await player.waitForTransition()
@@ -132,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        outputRoute.stop()
+        routeObserver.stop()
     }
 
     @objc private func sleep() {

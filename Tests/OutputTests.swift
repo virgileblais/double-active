@@ -1,48 +1,54 @@
 import AVFoundation
 
-// Exercises actual audio units with a zero gain. Never requests the mic and
-// never changes the computer's volume, sample rate or default device.
+// Run the real output path with silence. Never open a microphone or change
+// the system volume, sample rate or default devices.
 @main
 struct OutputTests {
     @MainActor
-    static func main() async {
-        do {
-            try await checkDevices()
-        } catch {
-            print("Audio test failed. Ensure the Mac is awake with an available output. \(error.localizedDescription)")
-            exit(1)
+    static func main() async throws {
+        let route = RouteObserver()
+        let selected = AudioRoute.current()
+        guard let output = selected.output else { throw AudioError.noOutput }
+        if let mic = selected.input, output.bluetooth {
+            let address = output.uid.dropLast(":output".count)
+            if output.uid.hasSuffix(":output"), mic.uid == address + ":input" {
+                precondition(mic.microphone()?.uniqueID == mic.uid)
+                print("PASS: active Bluetooth output matches its capture device by UID")
+            }
         }
-    }
-
-    @MainActor
-    static func checkDevices() async throws {
-        let route = OutputRoute()
-        guard let original = OutputDevice.resolve("") else { throw AudioError.noOutput }
         route.observe {}
         defer { route.stop() }
 
-        let builtIn = OutputDevice.available().first(where: \.isBuiltIn)
-        precondition(OutputDevice.resolve("missing-output-device") == nil)
-        let uid = builtIn?.id ?? ""
-        let first = AudioService()
-        let second = AudioService()
-        let a = try await first.start(inputID: nil, outputUID: uid)
-        let b = try await second.start(inputID: nil, outputUID: uid)
-        try await Task.sleep(for: .milliseconds(600))
-        precondition(a.outputID == OutputDevice.resolve(uid))
-        precondition(a.signal.outputFrames > 0 && b.signal.outputFrames > 0)
-        precondition(a.signal.inputFrames == 0 && b.signal.inputFrames == 0)
-        await first.stop()
-        let count = b.signal.outputFrames
+        let a = try MaskingSignal()
+        let b = try MaskingSignal()
+        let first = try AudioOutput(signal: a, calibrated: true)
+        let second = try AudioOutput(signal: b, calibrated: false)
+        try await Task.sleep(for: .milliseconds(700))
+        precondition(a.outputFrames > 0 && b.outputFrames > 0)
+        precondition(a.inputFrames == 0 && b.inputFrames == 0)
+        // There is no capture input, so the signal remains zero even with
+        // an open mixer. Check the real metaparameter, including a cut made
+        // while an upward fade is still running.
+        precondition(first.currentGain == 0 && second.currentGain == 0)
+        first.apply(SoundLimit())
+        try await Task.sleep(for: .milliseconds(1500))
+        precondition(abs(first.currentGain - SoundLimit().attenuation) < 1e-5)
+        first.apply(SoundLimit(decibels: 70))
+        try await Task.sleep(for: .milliseconds(250))
+        let lowered = SoundLimit(decibels: 45)
+        first.apply(lowered)
+        try await Task.sleep(for: .milliseconds(650))
+        precondition(abs(first.currentGain - lowered.attenuation) < 1e-5)
+        first.mute()
+        try await Task.sleep(for: .milliseconds(250))
+        precondition(first.currentGain == 0)
+        print("PASS: initially muted, calibrated gain, lower limit during fade and mute")
+        first.stop()
+        let count = b.outputFrames
         try await Task.sleep(for: .milliseconds(400))
-        await second.stop()
-        precondition(b.signal.outputFrames > count)
-        precondition(OutputDevice.resolve("") == original)
-        print("PASS: concurrent silent output sessions on the selected device, no microphone frames")
-
-        let standard = try await first.start(inputID: nil, outputUID: "")
-        precondition(standard.outputID == original && standard.signal.outputFrames > 0)
-        await first.stop()
-        print("PASS: system default output")
+        second.stop()
+        precondition(b.outputFrames > count)
+        precondition(AudioRoute.current() == selected)
+        print("PASS: concurrent silent streams, unchanged system route, no microphone frames")
     }
 }

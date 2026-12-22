@@ -1,7 +1,7 @@
 import AppIntents
 
 // Compiled into both targets so WidgetKit can route the control to the owner
-// of the AVAudioEngine. AudioPlaybackIntent executes in the app on macOS 26.
+// of the audio session. AudioPlaybackIntent executes in the app on macOS 26.
 struct ToggleMaskingIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play or Pause Masking"
     static let description = IntentDescription("Toggle sound masking in Double Active.")

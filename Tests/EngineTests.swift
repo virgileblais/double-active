@@ -1,4 +1,5 @@
 import AVFoundation
+import PHASE
 
 @main
 struct EngineTests {
@@ -43,34 +44,50 @@ struct EngineTests {
     static func main() throws {
         let destination = AudioService.analysisOutput()
         precondition(destination.audioSettings[AVFormatIDKey] as? UInt32 == kAudioFormatLinearPCM)
-        let signal = try MaskingSignal(sampleRate: 48000)
+        let signal = try MaskingSignal()
         let sink = InputSink(signal: signal)
+        signal.setMetering(true)
+        precondition(signal.snapshot.ambient.allSatisfy { $0 == 0 })
         let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480)!
-        let engine = AVAudioEngine()
-        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 480)
-        try signal.attach(to: engine, format: format)
-        try engine.start()
-        defer { engine.stop() }
-
-        signal.configure(Mix(level: 1))
+        let source = try AudioOutput.definition(calibrated: true)
+        precondition(source.normalize && source.calibrationMode == .absoluteSpl)
+        let raw = try AudioOutput.definition(calibrated: false)
+        precondition(!raw.normalize && raw.calibrationMode == .none)
+        for target in SoundLimit.range {
+            let gain = SoundLimit(decibels: target).attenuation
+            precondition(gain > 0 && gain <= 1)
+            precondition(abs(source.level + 20 * log10(gain) - Double(target)) < 1e-8)
+        }
+        precondition(SoundLimit(enabled: false).attenuation == 1)
+        var silent = ObjCBool(false)
+        buffer.frameLength = buffer.frameCapacity
+        func pull() {
+            let result = signal.render(frames: 480, output: buffer.mutableAudioBufferList, silent: &silent)
+            precondition(result == noErr)
+        }
+        pull()
+        precondition(silent.boolValue)
         var peak: Float = 0
         var expected: UInt64 = 0
+        let blocks = 2400
         let cases: [(AVAudioCommonFormat, Double, AVAudioChannelCount, Bool, Int)] = [
             (.pcmFormatFloat32, 44100, 1, false, 10),
             (.pcmFormatInt16, 48000, 2, true, 6),
             (.pcmFormatInt32, 96000, 2, false, 12),
             (.pcmFormatFloat32, 48000, 2, true, 8),
+            (.pcmFormatInt16, 16000, 1, true, 6),
+            (.pcmFormatFloat32, 24000, 1, false, 10),
         ]
         for (type, rate, channels, interleaved, band) in cases {
             let input = AVAudioFormat(
                 commonFormat: type, sampleRate: rate, channels: channels, interleaved: interleaved
             )!
             let tone = sample(format: input, frequency: DABandHz(Int32(band)))
-            for _ in 0..<300 {
+            for _ in 0..<blocks {
                 sink.analyze(tone)
-                let result = try engine.renderOffline(480, to: buffer)
-                precondition(result == .success && buffer.frameLength == 480)
+                pull()
+                precondition(!silent.boolValue)
                 for channel in 0..<2 {
                     for i in 0..<480 {
                         let x = buffer.floatChannelData![channel][i]
@@ -79,12 +96,16 @@ struct EngineTests {
                     }
                 }
             }
-            expected += UInt64(rate * 3)
+            expected += UInt64(rate * Double(blocks) / 100)
             precondition(signal.inputFrames == expected)
-            precondition(signal.spectrum.max() == signal.spectrum[band])
+            let spectrum = signal.snapshot
+            for trace in [spectrum.ambient, spectrum.masking] {
+                precondition(abs(trace.reduce(0, +) - 1) < 1e-8)
+                precondition(trace.max() == trace[band])
+            }
         }
-        precondition(peak > 0.05 && peak <= pow(10, -18.0 / 20))
-        precondition(signal.outputFrames == 480 * 300 * UInt64(cases.count))
-        print("PASS: 4 microphone formats → adaptive mix → 48 kHz stereo AVAudioEngine, peak \(peak)")
+        precondition(peak > 0.05 && peak < 1)
+        precondition(signal.outputFrames == UInt64(480 * (blocks * cases.count + 1)))
+        print("PASS: \(cases.count) microphone formats → adaptive mix → 48 kHz stereo PHASE pull stream and SPL scale, input peak \(peak)")
     }
 }
