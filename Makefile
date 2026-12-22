@@ -24,7 +24,7 @@ AUDIO_SOURCES = $(wildcard App/Audio/*.swift)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Masker.h $^ -lc++ -o $@
 
 .PHONY: build debug
-XCODEBUILD = xcodebuild -project "Double Active.xcodeproj" -scheme "Double Active" -derivedDataPath .build/Xcode -destination "platform=macOS" -quiet
+XCODEBUILD = xcodebuild -project "Double Active.xcodeproj" -scheme "Double Active" -derivedDataPath .build/Xcode -destination "platform=macOS,arch=$(shell uname -m)" -quiet
 
 build:
 	$(XCODEBUILD) -configuration Release build
