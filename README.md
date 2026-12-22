@@ -2,7 +2,7 @@
 
 Double Active is a native sound masker for macOS 26 and later. It listens for sustained sounds and slowly reshapes 16 bands of stereo noise to help cover them. A louder room can change the blend without turning up the volume.
 
-<img src="Docs/Player.png" width="390" alt="Double Active playing through AirPods Max. The cyan ambient trace peaks near 700 Hz while the purple masking trace still emphasizes lower frequencies.">
+<img src="Docs/Player.png" width="390" alt="Double Active playing through AirPods Max. A cyan ribbon for ambient sound crosses a violet ribbon for the masking mix.">
 
 ## Install and play
 
@@ -12,11 +12,13 @@ Double Active is a native sound masker for macOS 26 and later. It listens for su
 
 Double Active starts paused. Use your Mac’s volume keys or Control Center to change the volume. Press **⌘,** for Settings.
 
-### What the graph shows
+### Reading the waveform
 
-**Ambient** measures the sound reaching the microphone. **Masking** measures the generated stereo signal before output calibration. Both use the same half-octave bands, with low frequencies on the left and high frequencies on the right. Hover over the graph for a frequency and its percentage of each signal’s measured band power. The two traces are normalized separately, so you can compare their shapes even when the input and output levels differ.
+The cyan ribbon follows **ambient sound** at the microphone. The violet ribbon follows the **masking mix** before output calibration. Low frequencies are on the left and high frequencies are on the right. Stronger bands make wider, brighter folds. A new sound can move the cyan ribbon immediately, while the masking mix adapts to sustained changes over several seconds.
 
-A short sound may show up in the ambient trace without changing the mix. Sustained changes take several seconds to hear. In quiet surroundings the blend moves back toward a gentle broadband balance. The app stops generating sound if microphone samples stop arriving.
+Hover over a fold to see its frequency and how much of each signal’s measured power falls in that band. The percentages are relative to each signal’s own total. VoiceOver reads the same values across all 16 bands.
+
+The ribbons move as the app renders audio. **Reduce Motion** keeps the frequency display up to date without continuous movement. Pausing leaves a still illustration and releases the microphone. In a quiet room, the mix gradually returns to a gentle broadband balance. If microphone samples stop arriving, the app stops generating sound.
 
 ### Sound limit
 
@@ -60,7 +62,8 @@ The universal disk image is written to `build/Double Active.dmg`. Local builds a
 | --- | --- |
 | `make build` | Build the app and WidgetKit extension for Apple silicon and Intel. |
 | `make debug` | Build for the current Mac with debugging enabled. |
-| `make test` | Test signal processing, PCM conversion, metering, sound limits, routing, playback transitions and shortcut registration using simulated inputs. |
+| `make test` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback transitions and shortcut registration using simulated inputs. |
+| `make test-waveform` | On a Mac with Metal, check the rendered bands at 1× and 2×, accessibility styling and live playback with simulated input. |
 | `make test-output` | Check the current device pairing and exercise two silent PHASE streams on an awake Mac. No microphone capture. |
 | `make smoke` | Launch a fresh release instance, check its window and quit it. Close any existing instance first. |
 | `make gallery` | Render SwiftUI previews with synthetic audio into `.build/`. |
@@ -70,4 +73,4 @@ The universal disk image is written to `build/Double Active.dmg`. Local builds a
 
 A serial AVFoundation capture delegate converts incoming PCM to floating-point mono at the source rate. Two cascaded bandpass filters measure each supported band from 62.5 Hz to 11.3 kHz. The analyzer uses a median of five 50 ms windows to reject isolated transients, spreads a portion of each band’s energy to its neighbors and smooths the relative shares over four seconds.
 
-A 48 kHz PHASE pull stream generates independent noise per band. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The renderer uses no locks or heap allocations. When the graph is visible, a second filter bank measures the left and right channels of the actual mix. Speaker playback can reach the microphone and influence the blend. Headphones reduce that interaction.
+A 48 kHz PHASE pull stream generates independent noise per band. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The audio renderer uses no locks or heap allocations. When the waveform is visible, a second filter bank measures the left and right channels of the actual mix. Speaker playback can reach the microphone and influence the blend. Headphones reduce that interaction.
