@@ -4,16 +4,22 @@ struct SpectrumSnapshot {
     let ambient: [Double]
     let masking: [Double]
 
-    // Each trace describes the distribution of power across its own bands.
-    // A quiet input must not turn tiny converter errors into a visible peak.
-    fileprivate init(state: OpaquePointer) {
-        func shares(_ read: (OpaquePointer?, Int32) -> Float, floor: Double) -> [Double] {
-            let powers = (0..<Int32(DABandCount)).map { max(0, Double(read(state, $0)) - floor) }
-            let total = powers.reduce(0, +)
-            return total > 0 ? powers.map { $0 / total } : powers
+    let ambientPower: Double
+    let maskingPower: Double
+    let outputFrames: UInt64
+
+    // Keep the total energy as well as each band's share. A whisper and a
+    // loud tone at the same frequency should have different visual weight.
+    init(ambient: [Double], masking: [Double], outputFrames: UInt64) {
+        precondition(ambient.count == Int(DABandCount) && ambient.count == masking.count)
+        func distribution(_ powers: [Double], floor: Double) -> ([Double], Double) {
+            let values = powers.map { $0.isFinite ? max(0, $0 - floor) : 0 }
+            let total = values.reduce(0, +)
+            return (total > 0 ? values.map { $0 / total } : values, total)
         }
-        ambient = shares(DAInputPower, floor: 6.3e-8)
-        masking = shares(DAOutputPower, floor: 0)
+        (self.ambient, ambientPower) = distribution(ambient, floor: 6.3e-8)
+        (self.masking, maskingPower) = distribution(masking, floor: 0)
+        self.outputFrames = outputFrames
     }
 }
 
@@ -36,7 +42,14 @@ final class MaskingSignal: @unchecked Sendable {
     var outputFrames: UInt64 { DAOutputFrames(state) }
 
     func setMetering(_ enabled: Bool) { DASetMetering(state, enabled) }
-    var snapshot: SpectrumSnapshot { SpectrumSnapshot(state: state) }
+    var snapshot: SpectrumSnapshot {
+        let bands = 0..<Int32(DABandCount)
+        return SpectrumSnapshot(
+            ambient: bands.map { Double(DAInputPower(state, $0)) },
+            masking: bands.map { Double(DAOutputPower(state, $0)) },
+            outputFrames: outputFrames
+        )
+    }
 
     func analyze(_ mono: UnsafePointer<Float>, frames: UInt32, sampleRate: Double) {
         DAAnalyze(state, mono, frames, 1, sampleRate)
