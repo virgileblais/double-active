@@ -2,7 +2,7 @@ import AVFoundation
 import AudioToolbox
 import CoreAudio
 
-struct AudioEndpoint: Equatable, Sendable {
+struct AudioEndpoint: Equatable, Identifiable, Sendable {
     let id: AudioDeviceID
     let uid: String
     let name: String

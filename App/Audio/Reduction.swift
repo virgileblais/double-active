@@ -19,6 +19,12 @@ struct LoudAudio: Equatable, Sendable {
         guard let level = references[uid], Self.references.contains(level) else { return Self.assumedReference }
         return level
     }
+
+    func adjustedReference(for uid: String, measured: Int, estimate: Int) -> Int? {
+        guard (20...135).contains(measured), (1...199).contains(estimate) else { return nil }
+        let adjusted = reference(for: uid) + measured - estimate
+        return Self.references.contains(adjusted) ? adjusted : nil
+    }
 }
 
 struct ReductionRequest: Equatable, Sendable {
@@ -63,14 +69,21 @@ enum DeviceGain {
         }
 
         func decibels(_ channel: UInt32) -> Float? {
-            if let value = read(kAudioDevicePropertyVolumeDecibels, channel, Float(0)), value.isFinite {
-                let range = read(kAudioDevicePropertyVolumeRangeDecibels, channel, AudioValueRange())
-                let maximum = Float(range?.mMaximum ?? 0)
-                return max(-120, min(0, value - (maximum.isFinite ? maximum : 0)))
+            let value: Float
+            if let db = read(kAudioDevicePropertyVolumeDecibels, channel, Float(0)), db.isFinite {
+                value = db
+            } else {
+                // A slider fraction is not necessarily linear gain. Ask
+                // the device to convert it using its own volume curve.
+                guard let scalar = read(kAudioDevicePropertyVolumeScalar, channel, Float(0)),
+                      (0...1).contains(scalar),
+                      let db = read(kAudioDevicePropertyVolumeScalarToDecibels, channel, scalar),
+                      db.isFinite else { return nil }
+                value = db
             }
-            guard let scalar = read(kAudioDevicePropertyVolumeScalar, channel, Float(0)),
-                  scalar.isFinite, (0...1).contains(scalar) else { return nil }
-            return 20 * log10(max(1e-6, scalar))
+            let range = read(kAudioDevicePropertyVolumeRangeDecibels, channel, AudioValueRange())
+            let maximum = Float(range?.mMaximum ?? 0)
+            return max(-120, min(0, value - (maximum.isFinite ? maximum : 0)))
         }
 
         if let main = decibels(kAudioObjectPropertyElementMain) { return main }

@@ -68,6 +68,13 @@ struct PlayerTests {
         let headset = AudioEndpoint(id: 2, uid: "USB", name: "Headset", transport: 0)
         let a = AudioRoute(output: local, input: local)
         let b = AudioRoute(output: headset, input: headset)
+        var calibrated = LoudAudio()
+        calibrated.references[local.uid] = 112
+        precondition(calibrated.adjustedReference(for: local.uid, measured: 70, estimate: 65) == 117)
+        precondition(calibrated.adjustedReference(for: local.uid, measured: 65, estimate: 70) == 107)
+        precondition(calibrated.adjustedReference(for: local.uid, measured: 100, estimate: 10) == nil)
+        precondition(calibrated.adjustedReference(for: local.uid, measured: 0, estimate: 55) == nil)
+        precondition(calibrated.reference(for: headset.uid) == LoudAudio.assumedReference)
         var selected = a
         var permission = AVAuthorizationStatus.denied
         // Legacy selections must not bypass permission or override the system route.

@@ -3,7 +3,7 @@ import SwiftUI
 struct LimitControls: View {
     @Bindable var player: Player
     @State private var confirming = false
-    @State private var calibrating = false
+    @State private var calibrating: AudioEndpoint?
 
     var body: some View {
         Section {
@@ -60,8 +60,8 @@ struct LimitControls: View {
         } message: {
             Text("Your current audio will get louder. Lower the volume on your Mac first.")
         }
-        .sheet(isPresented: $calibrating) {
-            if let output = player.route.output { CalibrationView(player: player, output: output) }
+        .sheet(item: $calibrating) { output in
+            CalibrationView(player: player, output: output)
         }
     }
 
@@ -90,14 +90,16 @@ struct LimitControls: View {
             }
         case .active(let level, let reduction):
             HStack {
-                if reduction > 0 {
+                if player.route.muted {
+                    Label("Output muted", systemImage: "speaker.slash.fill")
+                } else if reduction > 0 {
                     Label("Reduced by \(reduction) dB", systemImage: "speaker.minus.fill")
                 } else {
                     Label("Active", systemImage: "checkmark.circle")
                 }
-                if let level { Text("≈ \(level) dBA").monospacedDigit().foregroundStyle(.secondary) }
+                if let level, !player.route.muted { Text("≈ \(level) dBA").monospacedDigit().foregroundStyle(.secondary) }
                 Spacer()
-                Button("Calibrate…") { calibrating = true }
+                Button("Calibrate…") { calibrating = player.route.output }
             }
         }
     }
@@ -110,14 +112,14 @@ private struct CalibrationView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var current: Int? {
-        guard output == player.route.output, case .active(let level, _) = player.reduction else { return nil }
+        guard !player.route.muted, output == player.route.output,
+              case .active(let level, _) = player.reduction else { return nil }
         return level
     }
 
     private var adjusted: Int? {
-        guard let measured, (20...135).contains(measured), let current else { return nil }
-        let value = player.preferences.loudAudio.reference(for: output.uid) + measured - current
-        return LoudAudio.references.contains(value) ? value : nil
+        guard let measured, let current else { return nil }
+        return player.preferences.loudAudio.adjustedReference(for: output.uid, measured: measured, estimate: current)
     }
 
     var body: some View {
