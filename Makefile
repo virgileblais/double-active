@@ -99,3 +99,11 @@ test-waveform: .build/WaveformRenderingTests
 
 .build/WaveformRenderingTests: Tests/WaveformRenderingTests.swift $(WAVEFORM_SOURCES) $(AUDIO_SOURCES) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -O -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
+
+# Opt-in. Shows the macOS system audio permission dialog for a separate test app.
+.PHONY: test-access
+test-access: build .build/AccessTests
+	Scripts/test-access.sh "$(APP)"
+
+.build/AccessTests: Tests/AccessTests.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
+	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@

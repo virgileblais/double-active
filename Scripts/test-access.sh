@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+
+app="$PWD/.build/Verification/Double Active Check.app"
+info="$app/Contents/Info.plist"
+log="$PWD/.build/Verification/access.log"
+mkdir -p "$app/Contents/MacOS"
+cp ".build/AccessTests" "$app/Contents/MacOS/AccessTests"
+cp "$1/Contents/MacOS/OutputProbe" "$app/Contents/MacOS/OutputProbe"
+cp Config/App-Info.plist "$info"
+plutil -replace NSAudioCaptureUsageDescription -string "Check a muted Double Active test signal. No audio from other apps or microphones is used or saved." "$info"
+plutil -insert CFBundleIdentifier -string com.virgileblais.DoubleActive.IsolatedCheck "$info"
+plutil -insert CFBundleName -string "Double Active Check" "$info"
+plutil -insert CFBundleExecutable -string AccessTests "$info"
+plutil -insert CFBundlePackageType -string APPL "$info"
+plutil -insert CFBundleVersion -string 1 "$info"
+plutil -insert LSUIElement -bool YES "$info"
+codesign --force --options runtime --entitlements Config/App.entitlements --sign - "$app"
+codesign --verify --deep --strict "$app"
+: > "$log"
+open -n -W --stdout "$log" --stderr "$log.err" "$app"
+cat "$log"
+grep -q '^PASS:' "$log"
