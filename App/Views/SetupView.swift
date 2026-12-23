@@ -62,21 +62,48 @@ struct SystemAudioSetup: View {
                 .accessibilityHidden(true)
             Text("Reduce Loud Audio")
                 .font(.system(size: 26, weight: .semibold, design: .rounded))
-            Text("Allow system audio access to reduce loud passages from apps, even when masking is paused. Audio stays on this Mac.")
-                .frame(width: 350)
-            Text("The limit starts at an estimated \(player.preferences.loudAudio.decibels) dBA. You can adjust it in Sound settings.")
-                .foregroundStyle(.secondary)
-                .frame(width: 326)
-            Button { player.setReductionEnabled(true) } label: {
-                Text("Allow System Audio").fontWeight(.medium).padding(.horizontal, 22)
+            if player.reduction == .unavailable {
+                Text("Double Active couldn’t verify system audio access. Your Mac is playing audio without reduction.")
+                    .frame(width: 340)
+                Text("In Screen & System Audio Recording, allow Double Active under System Audio Recording Only. Then click Retry.")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 350)
+                HStack {
+                    Button("Open Privacy Settings…") { PermissionGuide.shared.show(for: player, systemAudio: true) }
+                        .buttonStyle(.glass)
+                    Button("Retry") { player.retryReduction() }
+                        .buttonStyle(.glassProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+                .controlSize(.large)
+            } else {
+                Text("Allow system audio access to reduce loud passages from apps, even when masking is paused. Audio stays on this Mac.")
+                    .frame(width: 350)
+                Text("The limit starts at an estimated \(player.preferences.loudAudio.decibels) dBA. You can adjust it in Sound settings.")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 326)
+                if player.reduction == .requestingAccess {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("Checking system audio access…")
+                    }
+                    .frame(height: 36)
+                } else {
+                    Button { player.beginAudioSetup() } label: {
+                        Text("Allow System Audio").fontWeight(.medium).padding(.horizontal, 22)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .padding(.top, 8)
+                }
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
-            .keyboardShortcut(.defaultAction)
-            .padding(.top, 8)
-            Button("Continue Without Reduction") { player.setReductionEnabled(false) }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+            Button("Continue Without Reduction") {
+                PermissionGuide.shared.close()
+                player.setReductionEnabled(false)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)

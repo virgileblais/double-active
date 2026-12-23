@@ -4,6 +4,10 @@ import SwiftUI
 // Renders only our own views into local bitmaps, without accessing a display,
 // running a microphone, registering a shortcut or touching the user's defaults.
 private actor PreviewAudio: AudioBackend {
+    private let permitted: Bool
+
+    init(permitted: Bool = true) { self.permitted = permitted }
+
     func start(route: AudioRoute) throws -> MaskingSignal {
         let signal = try MaskingSignal()
         signal.setMetering(true)
@@ -35,7 +39,10 @@ private actor PreviewAudio: AudioBackend {
     }
     func play() {}
     func reduceLoudAudio(_ request: ReductionRequest?) -> ReductionStatus {
-        request == nil ? .off : .active(level: 74, reduction: 4)
+        guard let request else { return .off }
+        guard permitted else { return .unavailable }
+        let level = min(74, request.target)
+        return .active(level: level, reduction: 78 - level)
     }
     func stop() {}
 }
@@ -80,9 +87,24 @@ struct Gallery {
         try renderPlayer("OutputIssue", player: ready)
         try render("Sound", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
         ready.preferences.loudAudio.decibels = 70
+        for _ in 0..<50 where ready.reduction != .active(level: 70, reduction: 8) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
         try render("Custom", SoundSettings(player: ready).frame(width: 470, height: 440))
         ready.setReductionEnabled(false)
         try render("Off", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
+        let unavailable = Player(
+            defaults: defaults, audio: PreviewAudio(permitted: false),
+            currentRoute: { route }, authorization: { .authorized }
+        )
+        unavailable.observeOutput()
+        unavailable.beginAudioSetup()
+        for _ in 0..<50 where unavailable.reduction != .unavailable {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(unavailable.reduction == .unavailable)
+        try setup("AudioDenied", SystemAudioSetup(player: unavailable))
+        try render("SoundDenied", SoundSettings(player: unavailable).frame(width: 470, height: 440), dark: false)
         try setup("Restricted", SetupView(player: Player(
             defaults: defaults, currentRoute: { route }, authorization: { .restricted }
         )))

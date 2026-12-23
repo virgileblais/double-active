@@ -26,7 +26,10 @@ final class Player {
         }
     }
     private(set) var reduction: ReductionStatus = .off
-    var needsAudioSetup: Bool { preferences.loudAudio.enabled && !preferences.choseSystemAudio }
+    private var finishingAudioSetup = false
+    var needsAudioSetup: Bool {
+        preferences.loudAudio.enabled && (!preferences.choseSystemAudio || finishingAudioSetup)
+    }
     private(set) var phase = Phase.idle
     private(set) var requested = false
     private(set) var signal: MaskingSignal?
@@ -119,7 +122,14 @@ final class Player {
 
     func waitForTransition() async { await transition?.value }
 
+    func beginAudioSetup() {
+        finishingAudioSetup = true
+        reduction = .requestingAccess
+        setReductionEnabled(true)
+    }
+
     func setReductionEnabled(_ enabled: Bool) {
+        if !enabled { finishingAudioSetup = false }
         var updated = preferences
         updated.choseSystemAudio = true
         updated.loudAudio.enabled = enabled
@@ -132,6 +142,7 @@ final class Player {
     }
 
     func retryReduction() {
+        reduction = .requestingAccess
         retry += 1
         refreshReduction()
     }
@@ -147,6 +158,7 @@ final class Player {
             request = ReductionRequest(output: device, settings: settings, retry: retry)
         } else {
             request = nil
+            finishingAudioSetup = false
             reduction = !settings.enabled ? .off : (needsAudioSetup ? .setup : .waitingForDevice)
         }
         reductionTask = Task { [weak self, audio] in
@@ -154,6 +166,9 @@ final class Player {
                 let status = await audio.reduceLoudAudio(request)
                 guard !Task.isCancelled, request != nil, self != nil else { return }
                 if self?.reduction != status { self?.reduction = status }
+                if case .active = status, self?.finishingAudioSetup == true {
+                    self?.finishingAudioSetup = false
+                }
                 if status == .unavailable { return }
                 do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             }
@@ -165,6 +180,7 @@ final class Player {
         reductionTask?.cancel()
         if requested { pause() }
         await waitForTransition()
+        guard !observingOutput else { return }
         _ = await audio.reduceLoudAudio(nil)
     }
 
