@@ -1,0 +1,5 @@
+PRODUCT_NAME = OutputProbe
+PRODUCT_BUNDLE_IDENTIFIER = com.virgileblais.DoubleActive.OutputProbe
+CODE_SIGN_ENTITLEMENTS = Config/OutputProbe.entitlements
+CREATE_INFOPLIST_SECTION_IN_BINARY = YES
+SKIP_INSTALL = YES
