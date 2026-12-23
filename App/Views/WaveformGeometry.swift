@@ -21,9 +21,12 @@ struct FrequencyRibbon: VectorArithmetic {
         // per band sits at the center. A stronger band always rises on the
         // ambient trace and falls on the reflected output trace.
         let level = min(1, pow(max(0, power) / 0.0005, 0.18))
-        let share = SIMD16<Double>(shares)
-        let mean = 1 / Double(Self.count)
-        self.init(level: level, ordinates: level * (share - mean) / (share + 4 * mean / 3))
+        // Draw amplitude, not power. In particular, bands just above
+        // the noise floor should not crowd together in a deep, flat shelf.
+        let amplitude = SIMD16<Double>(shares).squareRoot()
+        let uniform = 1 / sqrt(Double(Self.count))
+        let contrast = (amplitude - uniform) / (0.465 * amplitude + 0.40)
+        self.init(level: level, ordinates: level * contrast)
     }
 
     static func position(of band: Int) -> Double {
