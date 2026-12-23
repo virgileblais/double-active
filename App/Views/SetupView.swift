@@ -6,23 +6,15 @@ struct SetupView: View {
     private var blocked: Bool { player.permission == .denied || player.permission == .restricted }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if player.permission == .restricted { Spacer() }
+        VStack(spacing: 16) {
             AppArtwork()
-                .frame(height: 155)
-                .padding(.top, 25)
             Text(blocked ? "Microphone access is off" : "Mask the noise around you")
                 .font(.system(size: 26, weight: .semibold, design: .rounded))
-                .padding(.top, 16)
             Text(explanation)
-                .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-                .font(.system(size: 14))
+                .frame(width: 345)
                 .lineSpacing(3)
-                .frame(width: 355)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10)
-            Spacer(minLength: 14)
+                .font(.system(size: 14))
             if player.permission != .restricted {
                 Button {
                     if blocked {
@@ -31,25 +23,19 @@ struct SetupView: View {
                         Task { await player.requestMicrophone() }
                     }
                 } label: {
-                    Label(primaryTitle, systemImage: blocked ? "gear" : "mic.fill")
-                        .font(.body.weight(.semibold))
-                        .frame(minWidth: 205, minHeight: 30)
-                        .foregroundStyle(.white)
+                    Text(blocked ? "Open Microphone Settings" : "Allow Microphone Access")
+                        .fontWeight(.medium)
+                        .padding(.horizontal, 22)
                 }
-                .tint(.blue)
-                .background(.blue.gradient, in: Capsule())
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .disabled(player.requestingAccess)
+                .padding(.top, 12)
             }
         }
-        .padding(.bottom, 46)
-    }
-
-    private var primaryTitle: String {
-        if blocked { return "Open Microphone Settings" }
-        return "Allow Microphone Access"
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var explanation: String {
@@ -59,7 +45,67 @@ struct SetupView: View {
         case .denied:
             "Turn on Double Active in Microphone settings. The microphone is only in use while you play."
         default:
-            "While playing, Double Active uses your microphone to shape the sound to your surroundings. Audio stays on your Mac and is never saved."
+            "While playing, Double Active uses your microphone to match the sounds around you. Audio stays on this Mac and is never saved."
         }
+    }
+}
+
+struct SystemAudioSetup: View {
+    let player: Player
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "speaker.wave.2.fill")
+                .font(.system(size: 46, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
+                .frame(height: 82)
+                .accessibilityHidden(true)
+            Text("Reduce Loud Audio")
+                .font(.system(size: 26, weight: .semibold, design: .rounded))
+            if player.reduction == .unavailable {
+                Text("Double Active couldn’t verify system audio access. Your Mac is playing audio without reduction.")
+                    .frame(width: 340)
+                Text("In Screen & System Audio Recording, allow Double Active under System Audio Recording Only. Then click Retry.")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 350)
+                HStack {
+                    Button("Open Privacy Settings…") { PermissionGuide.shared.show(for: player, systemAudio: true) }
+                        .buttonStyle(.glass)
+                    Button("Retry") { player.retryReduction() }
+                        .buttonStyle(.glassProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+                .controlSize(.large)
+            } else {
+                Text("Allow system audio access to reduce loud passages from apps, even when masking is paused. Audio stays on this Mac.")
+                    .frame(width: 350)
+                Text("The limit starts at an estimated \(player.preferences.loudAudio.decibels) dBA. You can adjust it in Sound settings.")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 326)
+                if player.reduction == .requestingAccess {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("Checking system audio access…")
+                    }
+                    .frame(height: 36)
+                } else {
+                    Button { player.beginAudioSetup() } label: {
+                        Text("Allow System Audio").fontWeight(.medium).padding(.horizontal, 22)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .padding(.top, 8)
+                }
+            }
+            Button("Continue Without Reduction") {
+                PermissionGuide.shared.close()
+                player.setReductionEnabled(false)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

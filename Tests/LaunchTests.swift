@@ -56,7 +56,7 @@ struct LaunchTests {
                   window[kCGWindowLayer as String] as? Int == 0,
                   let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-                  rect.width >= 484, rect.height >= 448 else { continue }
+                  rect.width >= 484, rect.height >= 328 else { continue }
             return rect.size
         }
         return nil

@@ -2,8 +2,9 @@ import AVFoundation
 import Observation
 
 protocol AudioBackend: Actor {
-    func start(route: AudioRoute, calibrated: Bool) async throws -> MaskingSignal
-    func apply(_ limit: SoundLimit)
+    func start(route: AudioRoute) async throws -> MaskingSignal
+    func play() async
+    func reduceLoudAudio(_ request: ReductionRequest?) async -> ReductionStatus
     func stop() async
 }
 
@@ -18,13 +19,16 @@ final class Player {
         didSet {
             guard oldValue != preferences else { return }
             preferences.save(to: defaults)
-            guard requested, oldValue.limit != preferences.limit else { return }
-            if oldValue.limit.enabled != preferences.limit.enabled {
-                reconcile()
-            } else if phase == .playing {
-                applyLimit()
+            if oldValue.loudAudio != preferences.loudAudio
+                || oldValue.choseSystemAudio != preferences.choseSystemAudio {
+                refreshReduction()
             }
         }
+    }
+    private(set) var reduction: ReductionStatus = .off
+    private var finishingAudioSetup = false
+    var needsAudioSetup: Bool {
+        preferences.loudAudio.enabled && (!preferences.choseSystemAudio || finishingAudioSetup)
     }
     private(set) var phase = Phase.idle
     private(set) var requested = false
@@ -41,7 +45,9 @@ final class Player {
     @ObservationIgnored private var transition: Task<Void, Never>?
     @ObservationIgnored private var startup: Task<MaskingSignal, Error>?
     @ObservationIgnored private var monitoring: Task<Void, Never>?
-    @ObservationIgnored private var adjustment: Task<Void, Never>?
+    @ObservationIgnored private var reductionTask: Task<Void, Never>?
+    @ObservationIgnored private var observingOutput = false
+    @ObservationIgnored private var retry = 0
     @ObservationIgnored private var failures = 0
 
     init(
@@ -58,9 +64,13 @@ final class Player {
         preferences = Preferences(defaults: defaults)
         permission = authorization()
         route = currentRoute()
+        if preferences.loudAudio.enabled {
+            reduction = preferences.choseSystemAudio ? .requestingAccess : .setup
+        }
     }
 
-    var needsSetup: Bool { permission != .authorized }
+    var needsMicrophoneSetup: Bool { permission != .authorized }
+    var needsSetup: Bool { needsMicrophoneSetup || needsAudioSetup }
 
     func refreshPermission() {
         permission = authorization()
@@ -80,7 +90,11 @@ final class Player {
     func refreshRoute() {
         let next = currentRoute()
         guard next != route else { return }
+        if next.output != route.output && preferences.loudAudio.enabled && !needsAudioSetup {
+            reduction = .waitingForDevice
+        }
         route = next
+        refreshReduction()
         message = nil
         failures = 0
         if requested { reconcile() }
@@ -106,17 +120,68 @@ final class Player {
         reconcile()
     }
 
-    func waitForTransition() async {
-        await transition?.value
-        await adjustment?.value
+    func waitForTransition() async { await transition?.value }
+
+    func beginAudioSetup() {
+        finishingAudioSetup = true
+        reduction = .requestingAccess
+        setReductionEnabled(true)
     }
 
-    private func applyLimit() {
-        adjustment?.cancel()
-        adjustment = Task { [audio, limit = preferences.limit] in
-            guard !Task.isCancelled else { return }
-            await audio.apply(limit)
+    func setReductionEnabled(_ enabled: Bool) {
+        if !enabled { finishingAudioSetup = false }
+        var updated = preferences
+        updated.choseSystemAudio = true
+        updated.loudAudio.enabled = enabled
+        preferences = updated
+    }
+
+    func observeOutput() {
+        observingOutput = true
+        refreshReduction()
+    }
+
+    func retryReduction() {
+        reduction = .requestingAccess
+        retry += 1
+        refreshReduction()
+    }
+
+    // Keep this task separate from microphone monitoring. Closing the player
+    // window or pausing masking must leave the rest of the Mac's audio alone.
+    func refreshReduction() {
+        guard observingOutput else { return }
+        reductionTask?.cancel()
+        let settings = preferences.loudAudio
+        let request: ReductionRequest?
+        if settings.enabled, preferences.choseSystemAudio, let device = route.output {
+            request = ReductionRequest(output: device, settings: settings, retry: retry)
+        } else {
+            request = nil
+            finishingAudioSetup = false
+            reduction = !settings.enabled ? .off : (needsAudioSetup ? .setup : .waitingForDevice)
         }
+        reductionTask = Task { [weak self, audio] in
+            while !Task.isCancelled {
+                let status = await audio.reduceLoudAudio(request)
+                guard !Task.isCancelled, request != nil, self != nil else { return }
+                if self?.reduction != status { self?.reduction = status }
+                if case .active = status, self?.finishingAudioSetup == true {
+                    self?.finishingAudioSetup = false
+                }
+                if status == .unavailable { return }
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            }
+        }
+    }
+
+    func suspend() async {
+        observingOutput = false
+        reductionTask?.cancel()
+        if requested { pause() }
+        await waitForTransition()
+        guard !observingOutput else { return }
+        _ = await audio.reduceLoudAudio(nil)
     }
 
     // Keep the play request through temporary disconnects. Only one transition
@@ -125,7 +190,6 @@ final class Player {
     private func reconcile() {
         startup?.cancel()
         monitoring?.cancel()
-        adjustment?.cancel()
         guard transition == nil else { return }
         transition = Task {
             defer { transition = nil }
@@ -143,10 +207,11 @@ final class Player {
                 let reconnecting = phase != .idle
                 phase = reconnecting ? .reconnecting : .starting
                 let delay = reconnecting ? 250 * (1 << failures) : 0
-                let opening = Task { [audio, route, calibrated = preferences.limit.enabled] in
+                let openingRoute = route
+                let opening = Task { [audio] in
                     // HAL publishes several events when Bluetooth profiles change.
                     if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
-                    return try await audio.start(route: route, calibrated: calibrated)
+                    return try await audio.start(route: openingRoute)
                 }
                 startup = opening
                 do {
@@ -155,7 +220,9 @@ final class Player {
                     guard requested, !opening.isCancelled, let signal else { continue }
                     refreshPermission()
                     guard requested else { continue }
-                    applyLimit()
+                    await audio.play()
+                    guard requested, route == openingRoute, currentRoute() == openingRoute
+                    else { refreshRoute(); continue }
                     phase = .playing
                     monitor(signal)
                     return

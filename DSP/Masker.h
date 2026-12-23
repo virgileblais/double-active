@@ -20,12 +20,15 @@ void DADestroy(DAMasker *masker);
 void DAAnalyze(DAMasker *masker, const float *samples, uint32_t frames,
                uint32_t stride, double inputRate);
 
+// Set while detached from an output. Input analysis may continue.
+void DASetOutputRate(DAMasker *masker, double rate);
+
 // Render thread. Non-interleaved stereo. No allocation, locks or system calls.
 // Returns false and fills both channels with silence without a live input.
 bool DARender(DAMasker *masker, float *left, float *right, uint32_t frames);
 
 // Enable the extra stereo analysis only while the waveform is visible.
-// Measurements are short-term mean-square signal power, before calibration.
+// Measurements are short-term mean-square signal power, before mixing with other apps.
 void DASetMetering(DAMasker *masker, bool enabled);
 float DAInputPower(const DAMasker *masker, int band);
 float DAOutputPower(const DAMasker *masker, int band);

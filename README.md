@@ -1,34 +1,41 @@
 # Double Active
 
-Double Active is a native sound masker for macOS 26 and later. It listens for sustained sounds and slowly reshapes 16 bands of stereo noise to help cover them. A louder room can change the blend without turning up the volume.
+Double Active is a native macOS 26+ app. Its adaptive masker listens for sustained sounds and slowly reshapes 16 bands of stereo noise. **Reduce Loud Audio** works independently on playback from apps using your selected output, including while the masker is paused.
 
-<img src="Docs/Player.png" width="390" alt="Double Active playing through AirPods Max. A cyan ribbon for ambient sound crosses a violet ribbon for the masking mix.">
+<img src="Docs/Player.png" width="484" alt="Double Active playing on AirPods Max. The turquoise ambient trace and violet masking mix share a fixed frequency scale.">
 
 ## Install and play
 
-1. Open **Double Active.dmg** and drag **Double Active** to **Applications**. If upgrading, quit the previous version first.
-2. Eject the image, launch Double Active from Applications and click **Allow Microphone Access**.
-3. Choose your sound output in macOS. Start with a low system volume and press **Space** or click **Play**.
+1. Quit the previous version if you’re upgrading. Open the disk image, drag **Double Active** to **Applications**, eject the disk image and launch the app.
+2. Choose **Allow Microphone Access**. Double Active uses the microphone while masking is playing.
+3. Choose **Allow System Audio** to enable Reduce Loud Audio. You can also choose **Continue Without Reduction** and set it up later in **Settings → Sound**.
+4. Choose an output in macOS. Start at a low system volume. Press **Space** or click **Play** to begin masking.
 
-Double Active starts paused. Use your Mac’s volume keys or Control Center to change the volume. Press **⌘,** for Settings.
+The Mac’s volume keys and Control Center set playback volume. Press **⌘,** for Settings. Closing the player window leaves active audio features running. Quitting Double Active stops both.
 
-### Reading the waveform
+### Read the waveform
 
-The cyan ribbon follows **ambient sound** at the microphone. The violet ribbon follows the **masking mix** before output calibration. Low frequencies are on the left and high frequencies are on the right. Stronger bands make wider, brighter folds. A new sound can move the cyan ribbon immediately, while the masking mix adapts to sustained changes over several seconds.
+Both ribbons share a fixed scale from 62.5 Hz on the left to 11.3 kHz on the right. Stronger ambient bands rise in the **cyan** trace. Stronger bands of the generated mix dip in the **violet** trace. Each band stays in its own horizontal position. The curves move vertically as measured levels change.
 
-Hover over a fold to see its frequency and how much of each signal’s measured power falls in that band. The percentages are relative to each signal’s own total. VoiceOver reads the same values across all 16 bands.
+Hover to inspect a frequency. **Ambient** and **Mix** show the percentage of each signal’s own measured power in that band. VoiceOver reads the same values. The mix follows sustained changes more slowly than the microphone trace. **Reduce Motion** keeps the readings current without smooth interpolation. Pause folds the last measured shape away and releases the microphone.
 
-The ribbons move as the app renders audio. **Reduce Motion** keeps the frequency display up to date without continuous movement. Pausing leaves a still illustration and releases the microphone. In a quiet room, the mix gradually returns to a gentle broadband balance. If microphone samples stop arriving, the app stops generating sound.
+### Reduce Loud Audio
 
-### Sound limit
+<img src="Docs/Sound.png" width="420" alt="Sound settings showing a 75 dBA estimated limit, current reduction and calibration for AirPods Max.">
 
-<img src="Docs/Sound.png" width="390" alt="Sound settings with a 55 dB SPL target and AirPods Max selected for both output and microphone.">
+**Settings → Sound** starts at an estimated **75 dBA**. Adjust the limit from 50 to 100 dBA in 1 dB steps, reset it, or turn the feature off. The limit follows the selected output. Each device has its own optional calibration. A previous opt-out is preserved on upgrade.
 
-**Settings → Sound → Limit masking level** is on by default. The initial target is **55 dB SPL**. Use the stepper to choose 35–75 dB SPL in 1 dB increments, click **Reset** to return to 55, or turn the switch off and confirm. The setting applies to Double Active across output changes.
+Double Active verifies access with a short, muted signal from its bundled helper. After verification, [Core Audio taps](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps) deliver app playback on the selected output. Double Active combines that audio with any active masker and turns down loud passages across all channels together. Quiet audio passes at unity gain. The app makes no changes to system volume or the default devices.
 
-Double Active uses [Apple’s PHASE sound pressure calibration](https://developer.apple.com/documentation/phase/phasecalibrationmode/absolutespl) and [stream normalization](https://developer.apple.com/documentation/phase/phasenormalizationmode). It requests a 75 dB SPL reference and attenuates the calibrated signal by the difference from your target. For example, the default applies 20 dB of attenuation. The app never changes system volume. On upgrade, the new limit starts at 55 dB SPL because the previous digital peak values have no direct acoustic equivalent.
+The meter shows the estimated level after processing and any gain reduction. **Only audio reaching the active tap is covered.** Playback on other outputs, or while access is unavailable or the device is reconnecting, can pass through unchanged. Turning off reduction or quitting may make ongoing playback louder.
 
-**The target is an estimate.** Device calibration, downstream amplification, headphone fit and listening distance affect actual sound pressure. Double Active cannot measure the sound at your ears, guarantee a physical ceiling on every device, or limit other apps. Do not rely on it for hearing protection.
+#### How the estimate works
+
+[Apple’s headphone level guide](https://support.apple.com/en-ca/guide/iphone/iph0596a9152/ios) describes device-dependent accuracy on iPhone. Double Active uses the Mac’s reported output gain and an acoustic reference. It has no access to Apple’s iPhone headphone calibration. The estimate can differ from the sound at your ears, particularly with Bluetooth volume processing, external amplifiers, headphone fit and speaker distance. Do not rely on this app for hearing protection.
+
+If you have a calibrated headphone coupler or a sound level meter for speakers, choose **Calibrate**. With a steady source playing at your usual volume, enter the measured A-weighted level at the listening position. The saved correction applies to this output only. Choose **Use Default** to remove it.
+
+The initial reference assumes 116 dBA for a unity-RMS signal at maximum gain. This engineering estimate combines an assumed 1 V RMS output with the 12.55 Pa/V passive-headphone model in [ITU-T H.870, Appendix II.10](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-H.870-202203-I%21%21PDF-E&lang=e&type=items). It is an uncalibrated starting value on wireless devices and speakers. The app reads the device’s dB curve, using the louder channel where appropriate. With no usable gain data it assumes maximum gain.
 
 ### Devices and privacy
 
@@ -36,9 +43,11 @@ Double Active follows the Mac’s active output. It chooses the microphone on th
 
 Switching devices can briefly interrupt sound while the new route opens. Playback resumes automatically when a usable input and output are available. If the output reports mute or zero volume, Double Active releases the microphone and waits for sound to return. Press **Pause** to cancel a pending restart. System sleep pauses playback.
 
-Microphone audio is processed locally in memory. The app has no network entitlement and saves no microphone audio. [macOS shows a privacy indicator](https://support.apple.com/en-us/118449) on the main display while the microphone is in use. Pausing or quitting releases the microphone.
+Microphone and playback audio stay in memory on this Mac. The app has no network entitlement and saves no audio. [macOS shows a privacy indicator](https://support.apple.com/en-us/118449) on the main display while the microphone is in use. Pausing or quitting releases the microphone.
 
 If access was denied, click **Open Microphone Settings** and turn on Double Active in [Privacy & Security → Microphone](https://support.apple.com/guide/mac-help/mchla1b1e1fe/mac). macOS adds the app to the list after the first access request. Only the system prompt or the switch in Settings can grant access.
+
+If system audio verification fails, choose **Open Privacy Settings**, allow Double Active under [Screen & System Audio Recording → System Audio Recording Only](https://support.apple.com/guide/mac-help/control-access-screen-system-audio-recording-mchld6aa7d23/mac), then choose **Retry**. Use the draggable icon in the guide or the **+** button if you need to add the app. Screen capture is unnecessary.
 
 ### Quick access
 
@@ -56,21 +65,26 @@ make test
 make dmg
 ```
 
-The universal disk image is written to `build/Double Active.dmg`. Local builds are ad hoc signed. Sign both targets with your Apple Developer team and notarize the release for distribution to other Macs.
+The release script writes a versioned universal disk image in the build directory and updates the latest copy at `build/Double Active.dmg`. Local builds use ad hoc signatures. For distribution, sign the app, WidgetKit extension and helper with your Apple Developer team and notarize the release.
 
 | Command | Scope |
 | --- | --- |
-| `make build` | Build the app and WidgetKit extension for Apple silicon and Intel. |
+| `make build` | Build the app, WidgetKit extension and muted output probe for Apple silicon and Intel. |
 | `make debug` | Build for the current Mac with debugging enabled. |
 | `make test` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback transitions and shortcut registration using simulated inputs. |
-| `make test-waveform` | On a Mac with Metal, check the rendered bands at 1× and 2×, accessibility styling and live playback with simulated input. |
-| `make test-output` | Check the current device pairing and exercise two silent PHASE streams on an awake Mac. No microphone capture. |
+| `make test-waveform` | Check the rendered extrema at 1× and 2×, pause fade, silence, accessibility marks and simulated microphone input. |
+| `make test-output` | Check device pairing, prepare an unstarted tap and exercise two silent output streams without capturing audio. |
+| `make test-access` | Optional. Prompts for system audio access for Double Active Check. Tests only the muted helper and checks cleanup. |
 | `make smoke` | Launch a fresh release instance, check its window and quit it. Close any existing instance first. |
 | `make gallery` | Render SwiftUI previews with synthetic audio into `.build/`. |
-| `make dmg` | Verify signatures, shortcut metadata and the packaged copy in a read-only mounted disk image. |
+| `make dmg` | Verify versions, both architectures, signatures, permissions, shortcut metadata and the read-only mounted copy. |
 
 ### Signal processing
 
 A serial AVFoundation capture delegate converts incoming PCM to floating-point mono at the source rate. Two cascaded bandpass filters measure each supported band from 62.5 Hz to 11.3 kHz. The analyzer uses a median of five 50 ms windows to reject isolated transients, spreads a portion of each band’s energy to its neighbors and smooths the relative shares over four seconds.
 
-A 48 kHz PHASE pull stream generates independent noise per band. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The audio renderer uses no locks or heap allocations. When the waveform is visible, a second filter bank measures the left and right channels of the actual mix. Speaker playback can reach the microphone and influence the blend. Headphones reduce that interaction.
+The output runs at the current device rate. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The audio renderer uses no locks or heap allocations. The waveform uses the original 33 strands per ribbon. Shape-preserving cubic interpolation connects the measured bands without introducing peaks between them. When the player is hidden, the second filter bank stops metering the generated mix.
+
+The loudness detector follows the loudest channel’s 10 ms A-weighted RMS. The gain is linked across channels with 13 ms of lookahead, a 3 ms attack ramp and a 220 ms release time constant. A broadband RMS guard limits excess sub-bass energy to 20 dB above the weighted budget to reduce modulation during fast gain changes. A separate A-weighted measurement of the processed samples drives the meter.
+
+Speaker playback can reach the microphone and influence the blend. Headphones reduce that interaction.

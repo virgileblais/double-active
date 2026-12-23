@@ -32,6 +32,33 @@
 			targetProxy = A90000000000000000000002 /* Extension proxy */;
 		};
 
+		A90000000000000000000005 /* OutputProbe in Embed Helper */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000010 /* OutputProbe */;
+			settings = {ATTRIBUTES = (CodeSignOnCopy, ); };
+		};
+		A90000000000000000000006 /* Helper proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A50000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A40000000000000000000003;
+			remoteInfo = OutputProbe;
+		};
+		A90000000000000000000007 /* Embed Helper */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (A90000000000000000000005 /* OutputProbe in Embed Helper */, );
+			name = "Embed Helper";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A90000000000000000000008 /* Helper dependency */ = {
+			isa = PBXTargetDependency;
+			target = A40000000000000000000003 /* OutputProbe */;
+			targetProxy = A90000000000000000000006 /* Helper proxy */;
+		};
+
 /* Begin PBXFileReference section */
 		A10000000000000000000001 /* Double Active.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Double Active.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000002 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
@@ -41,6 +68,10 @@
 		A10000000000000000000006 /* Control.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Control.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000007 /* Control.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Control.entitlements; sourceTree = "<group>"; };
 		A10000000000000000000008 /* Control-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Control-Info.plist"; sourceTree = "<group>"; };
+		A10000000000000000000009 /* App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App-Info.plist"; sourceTree = "<group>"; };
+		A10000000000000000000010 /* OutputProbe */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = OutputProbe; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000011 /* OutputProbe.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = OutputProbe.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000012 /* OutputProbe.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OutputProbe.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -49,6 +80,7 @@
 		A20000000000000000000003 /* Tests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Tests; sourceTree = "<group>"; };
 		A20000000000000000000004 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		A20000000000000000000005 /* Control */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Control; sourceTree = "<group>"; };
+		A20000000000000000000006 /* OutputProbe */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OutputProbe; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXGroup section */
@@ -60,6 +92,7 @@
 				A20000000000000000000004 /* Shared */,
 				A20000000000000000000005 /* Control */,
 				A20000000000000000000003 /* Tests */,
+				A20000000000000000000006 /* OutputProbe */,
 				A30000000000000000000002 /* Config */,
 				A30000000000000000000003 /* Products */,
 			);
@@ -74,6 +107,9 @@
 				A10000000000000000000007 /* Control.entitlements */,
 				A10000000000000000000008 /* Control-Info.plist */,
 				A10000000000000000000004 /* App.entitlements */,
+				A10000000000000000000009 /* App-Info.plist */,
+				A10000000000000000000011 /* OutputProbe.xcconfig */,
+				A10000000000000000000012 /* OutputProbe.entitlements */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -82,6 +118,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000005 /* MaskingControl.appex */,
+				A10000000000000000000010 /* OutputProbe */,
 				A10000000000000000000001 /* Double Active.app */,
 			);
 			name = Products;
@@ -98,9 +135,13 @@
 				A60000000000000000000002 /* Frameworks */,
 				A60000000000000000000003 /* Resources */,
 				A90000000000000000000003 /* Embed App Extensions */,
+				A90000000000000000000007 /* Embed Helper */,
 			);
 			buildRules = ();
-			dependencies = (A90000000000000000000004 /* Extension dependency */, );
+			dependencies = (
+				A90000000000000000000004 /* Extension dependency */,
+				A90000000000000000000008 /* Helper dependency */,
+			);
 			fileSystemSynchronizedGroups = (
 				A20000000000000000000004 /* Shared */,
 				A20000000000000000000001 /* App */,
@@ -130,6 +171,21 @@
 			productReference = A10000000000000000000005 /* MaskingControl.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A40000000000000000000003 /* OutputProbe */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000004;
+			buildPhases = (
+				A60000000000000000000007 /* Sources */,
+				A60000000000000000000008 /* Frameworks */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (A20000000000000000000006 /* OutputProbe */, );
+			name = OutputProbe;
+			productName = OutputProbe;
+			productReference = A10000000000000000000010 /* OutputProbe */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -153,6 +209,7 @@
 			targets = (
 				A40000000000000000000001 /* Double Active */,
 				A40000000000000000000002 /* MaskingControl */,
+				A40000000000000000000003 /* OutputProbe */,
 			);
 		};
 /* End PBXProject section */
@@ -164,6 +221,9 @@
 		A60000000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A60000000000000000000005 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A60000000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+
+		A60000000000000000000007 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A60000000000000000000008 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 
 /* Begin XCBuildConfiguration section */
 		A70000000000000000000001 /* Debug */ = {
@@ -193,12 +253,15 @@
 		A70000000000000000000004 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000003 /* App.xcconfig */; buildSettings = {}; name = Release; };
 		A70000000000000000000005 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000006 /* Control.xcconfig */; buildSettings = {}; name = Debug; };
 		A70000000000000000000006 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000006 /* Control.xcconfig */; buildSettings = {}; name = Release; };
+		A70000000000000000000007 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000011 /* OutputProbe.xcconfig */; buildSettings = {}; name = Debug; };
+		A70000000000000000000008 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000011 /* OutputProbe.xcconfig */; buildSettings = {}; name = Release; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
 		A80000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (A70000000000000000000001, A70000000000000000000002); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		A80000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A70000000000000000000003, A70000000000000000000004); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		A80000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (A70000000000000000000005, A70000000000000000000006); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A80000000000000000000004 = {isa = XCConfigurationList; buildConfigurations = (A70000000000000000000007, A70000000000000000000008); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = A50000000000000000000001 /* Project object */;

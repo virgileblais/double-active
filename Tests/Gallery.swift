@@ -4,7 +4,11 @@ import SwiftUI
 // Renders only our own views into local bitmaps, without accessing a display,
 // running a microphone, registering a shortcut or touching the user's defaults.
 private actor PreviewAudio: AudioBackend {
-    func start(route: AudioRoute, calibrated: Bool) throws -> MaskingSignal {
+    private let permitted: Bool
+
+    init(permitted: Bool = true) { self.permitted = permitted }
+
+    func start(route: AudioRoute) throws -> MaskingSignal {
         let signal = try MaskingSignal()
         signal.setMetering(true)
         // Play a synthetic room into memory only. A midrange sound appears
@@ -33,7 +37,13 @@ private actor PreviewAudio: AudioBackend {
         feed([(115, 0.038), (180, 0.062), (680, 0.14), (1250, 0.05), (3100, 0.047)], seconds: 2)
         return signal
     }
-    func apply(_ limit: SoundLimit) {}
+    func play() {}
+    func reduceLoudAudio(_ request: ReductionRequest?) -> ReductionStatus {
+        guard let request else { return .off }
+        guard permitted else { return .unavailable }
+        let level = min(74, request.target)
+        return .active(level: level, reduction: 78 - level)
+    }
     func stop() {}
 }
 
@@ -50,48 +60,86 @@ struct Gallery {
         let device = AudioEndpoint(id: 1, uid: "demo", name: "AirPods Max", transport: kAudioDeviceTransportTypeBluetooth)
         let route = AudioRoute(output: device, input: device)
         let player = Player(defaults: defaults, currentRoute: { route }, authorization: { .notDetermined })
-        try render("Setup", SetupView(player: player).frame(width: 484, height: 448).background(Soundscape()))
+        // An initial AppKit window loads the system glass materials for
+        // ImageRenderer, which otherwise omits every glass control.
+        try render("General", GeneralSettings(player: player).frame(width: 470, height: 440), dark: false)
+        try setup("Setup", SetupView(player: player))
+        try setup("SetupLight", SetupView(player: player), dark: false)
         let denied = Player(defaults: defaults, currentRoute: { route }, authorization: { .denied })
-        try render("Denied", SetupView(player: denied).frame(width: 484, height: 448).background(Soundscape()))
+        try setup("Denied", SetupView(player: denied))
         let ready = Player(defaults: defaults, audio: PreviewAudio(), currentRoute: { route }, authorization: { .authorized })
-        let renderer = try WaveformRenderer()
-        let resting = try renderer.capture(.resting)
-        try renderPlayer("Player", player: ready, image: resting)
+        try setup("AudioSetup", SystemAudioSetup(player: ready))
+        ready.setReductionEnabled(true)
+        ready.observeOutput()
+        try renderPlayer("Player", player: ready)
+        try renderPlayer("PlayerLight", player: ready, dark: false)
         ready.toggle()
         await ready.waitForTransition()
         let snapshot = ready.signal!.snapshot
-        var motion = WaveformMotion()
-        let frame = motion.advance(snapshot)
-        try renderPlayer("Playing", player: ready, image: renderer.capture(frame))
-        let style = WaveformStyle(highContrast: true, differentiate: true, selection: 7)
-        let highlighted = try renderer.capture(frame, style: style)
-        try render("Contrast", PlayerLayout(player: ready) {
-            Image(decorative: highlighted, scale: 2)
-                .overlay { WaveformReadout(snapshot: snapshot, selection: 7, differentiate: true) }
-        }.frame(width: 484, height: 448).background(Soundscape()))
+        try renderPlayer("Playing", player: ready, snapshot: snapshot)
+        try renderPlayer("PlayingLight", player: ready, snapshot: snapshot, dark: false)
+        try renderPlayer("Contrast", player: ready, snapshot: snapshot, selection: 7)
+        for step in 1...3 {
+            try renderPlayer("Transition\(step)", player: ready, snapshot: snapshot, progress: Double(step) / 4)
+        }
         ready.pause(reason: AudioError.outputUnavailable.localizedDescription)
         await ready.waitForTransition()
-        try renderPlayer("OutputIssue", player: ready, image: resting)
-        try render("General", GeneralSettings(player: ready).frame(width: 470, height: 440), dark: false)
+        try renderPlayer("OutputIssue", player: ready)
         try render("Sound", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
-        ready.preferences.limit.decibels = 48
+        ready.preferences.loudAudio.decibels = 70
+        for _ in 0..<50 where ready.reduction != .active(level: 70, reduction: 8) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
         try render("Custom", SoundSettings(player: ready).frame(width: 470, height: 440))
-        ready.preferences.limit.enabled = false
+        ready.setReductionEnabled(false)
         try render("Off", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
-        try render("Restricted", SetupView(player: Player(
+        let unavailable = Player(
+            defaults: defaults, audio: PreviewAudio(permitted: false),
+            currentRoute: { route }, authorization: { .authorized }
+        )
+        unavailable.observeOutput()
+        unavailable.beginAudioSetup()
+        for _ in 0..<50 where unavailable.reduction != .unavailable {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(unavailable.reduction == .unavailable)
+        try setup("AudioDenied", SystemAudioSetup(player: unavailable))
+        try render("SoundDenied", SoundSettings(player: unavailable).frame(width: 470, height: 440), dark: false)
+        try setup("Restricted", SetupView(player: Player(
             defaults: defaults, currentRoute: { route }, authorization: { .restricted }
-        )).frame(width: 484, height: 448).background(Soundscape()))
+        )))
     }
 
-    // NSView caching omits the Metal layer. Composite the same render pass
-    // with the native player at its actual 2× backing resolution.
     @MainActor
-    static func renderPlayer(_ name: String, player: Player, image: CGImage) throws {
-        let view = PlayerLayout(player: player) { Image(decorative: image, scale: 2) }
-            .frame(width: 484, height: 448)
+    static func setup(_ name: String, _ view: some View, dark: Bool = true) throws {
+        let content = view.frame(width: PlayerSize.width, height: PlayerSize.setupHeight)
             .background(Soundscape())
-            .environment(\.colorScheme, .dark)
-        let renderer = ImageRenderer(content: view)
+            .background(.windowBackground)
+        try renderContent(name, content, dark: dark)
+    }
+
+    @MainActor
+    static func renderPlayer(
+        _ name: String, player: Player, snapshot: SpectrumSnapshot? = nil,
+        selection: Int? = nil, dark: Bool = true, progress: Double = 1
+    ) throws {
+        let view = PlayerLayout(player: player, expansion: snapshot == nil ? 0 : progress) {
+            Waveform(frame: snapshot.map(WaveformFrame.init) ?? .silent, selection: selection, differentiate: selection != nil)
+                .overlay(alignment: .top) {
+                    if let snapshot, let selection {
+                        WaveformReadout(snapshot: snapshot, selection: selection, differentiate: true)
+                            .offset(y: -20)
+                    }
+                }
+        }
+        .background(Soundscape())
+        .background(.windowBackground)
+        try renderContent(name, view, dark: dark)
+    }
+
+    @MainActor
+    static func renderContent(_ name: String, _ view: some View, dark: Bool = true) throws {
+        let renderer = ImageRenderer(content: view.environment(\.colorScheme, dark ? .dark : .light))
         renderer.scale = 2
         let bitmap = NSBitmapImageRep(cgImage: renderer.cgImage!)
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: ".build/\(name).png"))

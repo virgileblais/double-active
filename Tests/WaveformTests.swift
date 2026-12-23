@@ -1,64 +1,94 @@
-import Foundation
+import SwiftUI
 
 @main
 struct WaveformTests {
-    static func snapshot(_ ambient: Int?, _ masking: Int?, power: Double = 0.01, at frames: UInt64 = 0) -> SpectrumSnapshot {
-        func tone(_ band: Int?) -> [Double] {
-            (0..<WaveformFrame.bandCount).map { $0 == band ? power : 0 }
-        }
-        return SpectrumSnapshot(ambient: tone(ambient), masking: tone(masking), outputFrames: frames)
+    static let count = FrequencyRibbon.count
+    static let none = [Double](repeating: 0, count: count)
+
+    static func tone(_ band: Int, power: Double = 0.01) -> [Double] {
+        var values = none
+        values[band] = power
+        return values
     }
 
     static func main() {
-        let bands = WaveformFrame.bandCount
-        for band in 0..<bands {
-            var state = WaveformMotion()
-            let mirrored = bands - 1 - band
-            let shape = state.advance(snapshot(band, mirrored))
-            for (ribbon, selected) in [(shape.ambient, band), (shape.masking, mirrored)] {
-                let strongest = ribbon.indices.max { ribbon[$0].radius < ribbon[$1].radius }!
-                let x = Double(strongest) / Double(WaveformFrame.segments)
-                precondition(WaveformFrame.position(of: selected) == x)
-                precondition(WaveformFrame.band(at: x) == selected)
-                for section in ribbon {
-                    for d in 0...32 {
-                        let height = section.height(at: Double(d) / 32)
-                        precondition(height.isFinite && abs(height) < 1)
+        precondition(count == Int(DABandCount))
+        precondition(FrequencyRibbon.band(at: 0) == 0 && FrequencyRibbon.band(at: 1) == count - 1)
+        let empty = SpectrumSnapshot(ambient: none, masking: none)
+        precondition(WaveformFrame(empty) == .silent)
+        let corrupt = [Double](repeating: .nan, count: count)
+        precondition(WaveformFrame(SpectrumSnapshot(ambient: corrupt, masking: corrupt)) == .silent)
+
+        for i in 0..<count {
+            let opposite = count - 1 - i
+            let signal = SpectrumSnapshot(ambient: tone(i), masking: tone(opposite))
+            let loud = WaveformFrame(signal)
+            let soft = WaveformFrame(SpectrumSnapshot(ambient: tone(i, power: 1e-6), masking: none))
+            precondition(loud.ambient.level > soft.ambient.level * 2 && soft.masking == .zero)
+            precondition(loud == WaveformFrame(signal))
+            for (ribbon, band) in [(loud.ambient, i), (loud.masking, opposite)] {
+                let x = FrequencyRibbon.position(of: band)
+                precondition(FrequencyRibbon.band(at: x) == band)
+                for step in 1...10 {
+                    let scaled = ribbon.scaled(by: Double(step) / 10)
+                    for strand in 0..<FrequencyRibbon.strands {
+                        let values = scaled.heights(strand: strand)
+                        precondition(values.firstIndex(of: values.max()!) == band)
+                        precondition(values.allSatisfy { $0.isFinite && abs($0) < 1 })
                     }
                 }
+                precondition(ribbon.scaled(by: 0) == .zero)
+                precondition((ribbon + .zero) - ribbon == .zero)
             }
         }
-        precondition(WaveformFrame.band(at: 0) == 0 && WaveformFrame.band(at: 1) == bands - 1)
 
-        var motion = WaveformMotion()
-        let silent = motion.advance(snapshot(nil, nil))
-        precondition((silent.ambient + silent.masking).allSatisfy { $0.radius == 0 && $0.trail == 0 })
-        let quiet = motion.advance(snapshot(8, nil, power: 1e-6, at: 48000))
-        let strong = motion.advance(snapshot(8, nil, at: 96000))
-        let center = WaveformFrame.segments / 2
-        precondition(strong.ambient[center].radius > 2 * quiet.ambient[center].radius)
-        let still = motion.advance(snapshot(8, nil, at: 96000))
-        precondition(still.ambient.map(\.angle) == strong.ambient.map(\.angle))
-        let moved = motion.advance(snapshot(8, nil, at: 98400))
-        precondition(moved.ambient.map(\.angle) != still.ambient.map(\.angle))
-        precondition(moved.masking.allSatisfy { $0.radius == 0 })
-        let half = still.blended(with: moved, by: 0.5)
-        for index in still.ambient.indices {
-            let start = still.ambient[index].angle
-            let end = moved.ambient[index].angle
-            precondition(abs(half.ambient[index].angle - (start + end) / 2) < 1e-10)
+        // Vary two stationary sources independently. At the level crossing,
+        // both extrema must stay on the original bands, with no traveling peak.
+        var a = tone(3)
+        var b = tone(12)
+        a[12] = 0.0004
+        b[3] = 0.0004
+        let first = WaveformFrame(SpectrumSnapshot(ambient: a, masking: none)).ambient
+        let second = WaveformFrame(SpectrumSnapshot(ambient: b, masking: none)).ambient
+        for step in 0...64 {
+            let blended = first + (second - first).scaled(by: Double(step) / 64)
+            for index in 0..<FrequencyRibbon.strands {
+                let h = blended.heights(strand: index)
+                precondition(h[3] > h[2] && h[3] > h[4] && h[12] > h[11] && h[12] > h[13])
+                checkCurve(h)
+            }
         }
-        precondition(still.blended(with: moved, by: -1).ambient.map(\.angle) == still.ambient.map(\.angle))
-        precondition(still.blended(with: moved, by: 2).ambient.map(\.angle) == moved.ambient.map(\.angle))
-        let faded = motion.advance(snapshot(nil, nil, at: 100800))
-        precondition(faded.ambient[center].radius < faded.ambient[center].trail)
 
-        let a = motion.advance(snapshot(5, 9, at: 144000), reduceMotion: true)
-        let b = motion.advance(snapshot(5, 9, at: 192000), reduceMotion: true)
-        precondition(a.ambient.map(\.angle) == b.ambient.map(\.angle))
-        let c = motion.advance(snapshot(11, 9, at: 240000), reduceMotion: true)
-        precondition(a.ambient.map(\.radius) != c.ambient.map(\.radius))
-        precondition(a.masking.map(\.radius) == c.masking.map(\.radius))
-        print("PASS: two independent ribbons, 16 frequency centers, silence, level, trails, audio clock and Reduce Motion")
+        let uneven = [0.02, 0.02, 0.1, 0.3, 0.05, 0.05, 0.02, 0.07, 0.0001, 0.0002, 0.0001, 0.005, 0.015, 0.02, 0.08, 0.09]
+        let mix = WaveformFrame(SpectrumSnapshot(ambient: uneven, masking: uneven))
+        for strand in 0..<FrequencyRibbon.strands {
+            let heights = mix.ambient.heights(strand: strand)
+            for i in 1..<count {
+                let delta = uneven[i] - uneven[i - 1]
+                let drawn = heights[i] - heights[i - 1]
+                precondition(delta == 0 ? drawn == 0 : delta * drawn > 0)
+            }
+            checkCurve(heights)
+        }
+        print("PASS: fixed extrema on all 33 strands, two simultaneous tones, level changes, fade, silence and monotone curves")
+    }
+
+    static func checkCurve(_ heights: [Double]) {
+        let curve = FrequencyCurve(heights)
+        for i in 1..<curve.values.count {
+            let start = curve.values[i - 1]
+            let end = curve.values[i]
+            let a = start + curve.slopes[i - 1] / 3
+            let b = end - curve.slopes[i] / 3
+            var previous = start
+            for step in 1...32 {
+                let t = Double(step) / 32
+                let s = 1 - t
+                let y = s*s*s*start + 3*s*s*t*a + 3*s*t*t*b + t*t*t*end
+                precondition(y >= min(start, end) - 1e-12 && y <= max(start, end) + 1e-12)
+                precondition((end - start) * (y - previous) >= -1e-12)
+                previous = y
+            }
+        }
     }
 }

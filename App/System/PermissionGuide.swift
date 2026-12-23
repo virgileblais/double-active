@@ -6,9 +6,10 @@ final class PermissionGuide {
     private var panel: NSPanel?
     private var watch: Task<Void, Never>?
 
-    func show(for player: Player) {
+    func show(for player: Player, systemAudio: Bool = false) {
         close()
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
+        let pane = systemAudio ? "Privacy_ScreenCapture" : "Privacy_Microphone"
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
         NSWorkspace.shared.open(url)
 
         let panel = NSPanel(
@@ -16,7 +17,7 @@ final class PermissionGuide {
             styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel],
             backing: .buffered, defer: false
         )
-        panel.title = "Microphone Access"
+        panel.title = systemAudio ? "System Audio Access" : "Microphone Access"
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isFloatingPanel = true
@@ -24,7 +25,7 @@ final class PermissionGuide {
         panel.hidesOnDeactivate = false
         panel.isMovableByWindowBackground = true
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        panel.contentView = NSHostingView(rootView: GuideCard())
+        panel.contentView = NSHostingView(rootView: GuideCard(systemAudio: systemAudio))
         self.panel = panel
         position(panel)
         panel.orderFrontRegardless()
@@ -34,10 +35,11 @@ final class PermissionGuide {
                 if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences" {
                     position(panel)
                 }
-                player.refreshPermission()
-                if player.permission == .authorized {
-                    close()
-                    return
+                if systemAudio {
+                    if case .active = player.reduction { close(); return }
+                } else {
+                    player.refreshPermission()
+                    if player.permission == .authorized { close(); return }
                 }
             }
         }
@@ -77,6 +79,7 @@ final class PermissionGuide {
 }
 
 private struct GuideCard: View {
+    let systemAudio: Bool
     var body: some View {
         VStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -84,7 +87,9 @@ private struct GuideCard: View {
                 .frame(width: 70, height: 70)
                 .onDrag { NSItemProvider(object: Bundle.main.bundleURL as NSURL) }
             Text("Double Active").font(.title3.bold())
-            Text("In Privacy & Security → Microphone, turn on the switch next to Double Active. Reopen the app if macOS asks.")
+            Text(systemAudio
+                 ? "In Screen & System Audio Recording, add Double Active under System Audio Recording Only. Drag the icon above or use the + button."
+                 : "In Privacy & Security → Microphone, turn on the switch next to Double Active. Reopen the app if macOS asks.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
