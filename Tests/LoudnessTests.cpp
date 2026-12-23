@@ -68,6 +68,38 @@ void checkReduction(int rate) {
     assert(gain.gain() > 0.9999 && gain.gain() <= 1);
 }
 
+// Measure the *rendered samples* with a second filter and independent
+// rolling window. Turning down a loud passage over sustained sub-bass
+// used to generate a brief, more audible modulation of the underlying bass.
+void checkPostGainPower(int rate) {
+    const unsigned window = std::lround(rate * 0.01);
+    for (double hz : {20.0, 50.0, 125.0}) {
+        for (double target : {55.0, 75.0}) {
+            audio::Loudness gain(rate, 1);
+            gain.setLevel(target, 116);
+            audio::AWeighting meter(rate);
+            audio::AWeighting::State state;
+            std::vector<double> energy(window);
+            double sum = 0, peak = 0;
+            for (int i = 0; i < rate; ++i) {
+                const double t = tau * i / rate;
+                float sample = 0.5 * std::cos(hz * t);
+                if (i >= rate/2 && i < rate*3/4) sample += 0.5 * std::cos(1000 * t);
+                gain.process(&sample);
+                const double weighted = meter.measure(sample, state);
+                auto& old = energy[i % window];
+                sum += weighted * weighted - old;
+                old = weighted * weighted;
+                const double power = std::max(0.0, sum) / window;
+                assert(std::abs(power - gain.power()) < 1e-12);
+                peak = std::max(peak, power);
+            }
+            const double level = 116 + 10 * std::log10(peak);
+            assert(level <= target && level > target - 0.5);
+        }
+    }
+}
+
 void checkQuietAndBursts() {
     constexpr int rate = 48000;
     for (double hz : {63.0, 1000.0}) {
@@ -106,7 +138,8 @@ int main() {
     for (int rate : {8000, 16000, 24000, 44100, 48000, 96000, 192000}) {
         checkWeighting(rate);
         checkReduction(rate);
+        checkPostGainPower(rate);
     }
     checkQuietAndBursts();
-    std::puts("PASS: A-weighting, linked loudness reduction, 13 ms lookahead, quiet audio, bursts, device gain and release");
+    std::puts("PASS: A-weighting, linked loudness reduction, 13 ms lookahead, quiet audio, bursts over bass, measured output, device gain and release");
 }

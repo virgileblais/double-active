@@ -57,7 +57,7 @@ struct DAOutputMix {
     float level = 0;
     double average = 0;
     const double meterStep;
-    float previousThreshold = 0;
+    float previousThreshold = -1000;
 
     DAOutputMix(double rate, unsigned count, unsigned ignored, DAOutputMode mode)
         : rate(rate), channels(count), ignored(ignored), mode(mode),
@@ -99,7 +99,7 @@ struct DAOutputMix {
                 }
                 if (mode != DAOutputDirect) {
                     reducer.process(values);
-                    average += meterStep * (reducer.power() * reducer.gain() * reducer.gain() - average);
+                    average += meterStep * (reducer.power() - average);
                 }
                 for (unsigned c = 0; c < channels; ++c) output.sample(c, frame) = values[c];
             }

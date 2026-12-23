@@ -29,6 +29,7 @@ public:
     Loudness(double sampleRate, unsigned channels);
     unsigned latency() const { return delayFrames; }
     double gain() const { return applied; }
+    // Actual A-weighted output power, measured after the gain ramp.
     double power() const { return meanSquare; }
 
     // Both calls are serialized on the real-time thread. The reference is
@@ -37,12 +38,14 @@ public:
     void process(float* frame);
 
 private:
+    struct Energy { double weighted = 0, broadband = 0, output = 0; };
     struct Maximum { uint64_t time; double power; };
     const unsigned channels, window, ramp, delayFrames;
     const double recovery;
     AWeighting filter;
-    std::vector<AWeighting::State> states;
-    std::vector<double> energy, sums, gains;
+    std::vector<AWeighting::State> inputStates, outputStates;
+    std::vector<Energy> energy, sums;
+    std::vector<double> gains;
     std::vector<float> delay;
     std::vector<Maximum> maxima;
     uint64_t time = 0;

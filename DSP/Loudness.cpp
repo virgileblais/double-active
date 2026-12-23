@@ -47,11 +47,14 @@ Loudness::Loudness(double rate, unsigned count)
     : channels(count), window(unsigned(std::lround(rate * 0.010))),
       ramp(unsigned(std::lround(rate * 0.003))),
       delayFrames(window + ramp), recovery(-std::expm1(-1 / (rate * 0.22))), filter(rate),
-      states(count), energy(window * count), sums(count), gains(ramp, 1),
+      inputStates(count), outputStates(count), energy(window * count), sums(count), gains(ramp, 1),
       delay(delayFrames * count), maxima(delayFrames + 2), gainSum(ramp) {}
 
 void Loudness::setLevel(double target, double reference) {
-    const double next = std::pow(10.0, (target - reference) / 20);
+    // Leave a tenth of a dB for the difference between weighting a
+    // changing gain envelope and scaling a pre-weighted signal.
+    constexpr double margin = 0.1;
+    const double next = std::pow(10.0, (target - reference - margin) / 20);
     if (next == ceiling) return;
     // A volume increase or a lower user limit can affect samples already
     // queued for playback. Tighten their gain immediately, never boost.
@@ -86,14 +89,20 @@ void Loudness::process(float* frame) {
     double highest = 0;
     for (unsigned c = 0; c < channels; ++c) {
         if (!std::isfinite(frame[c])) frame[c] = 0;
-        const double sample = filter.measure(frame[c], states[c]);
-        const double squared = sample * sample;
-        sums[c] += squared - energy[pos + c];
-        energy[pos + c] = squared;
-        highest = std::max(highest, sums[c]);
+        const double input = frame[c];
+        const double sample = filter.measure(input, inputStates[c]);
+        auto& old = energy[pos + c];
+        auto& sum = sums[c];
+        sum.weighted += sample * sample - old.weighted;
+        sum.broadband += input * input - old.broadband;
+        old.weighted = sample * sample;
+        old.broadband = input * input;
+        // A fast gain change can shift strong sub-bass into the audible
+        // range. Keep at most 20 dB of broadband RMS headroom over the
+        // weighted budget. A single digital peak never drives the gain.
+        highest = std::max({highest, sum.weighted, sum.broadband * 0.01});
     }
-    meanSquare = highest / window;
-    const double loudest = rollingMaximum(meanSquare);
+    const double loudest = rollingMaximum(highest / window);
     const double limit = loudest > ceiling*ceiling ? ceiling / std::sqrt(loudest) : 1;
     requested += std::min(limit - requested, (limit - requested) * recovery);
     // Delay the dry signal long enough to measure a complete 10 ms window
@@ -103,11 +112,19 @@ void Loudness::process(float* frame) {
     prior = requested;
     applied = std::clamp(gainSum / ramp, 0.0, 1.0);
     const unsigned slot = (time % delayFrames) * channels;
+    double output = 0;
     for (unsigned c = 0; c < channels; ++c) {
         const float dry = frame[c];
         frame[c] = static_cast<float>(delay[slot + c] * applied);
         delay[slot + c] = dry;
+
+        const double measured = filter.measure(frame[c], outputStates[c]);
+        auto& old = energy[pos + c].output;
+        sums[c].output += measured * measured - old;
+        old = measured * measured;
+        output = std::max(output, sums[c].output);
     }
+    meanSquare = output / window;
     ++time;
 }
 
