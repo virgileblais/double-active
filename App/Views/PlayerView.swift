@@ -2,73 +2,99 @@ import SwiftUI
 
 struct PlayerView: View {
     let player: Player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        PlayerLayout(player: player) {
-            LiveWaveform(signal: player.phase == .playing ? player.signal : nil)
+        let active = player.phase == .playing
+        PlayerLayout(player: player, expansion: active ? 1 : 0) {
+            LiveWaveform(signal: active ? player.signal : nil)
         }
+        .animation(reduceMotion ? nil : .smooth(duration: active ? 0.62 : 0.48), value: active)
     }
 }
 
-struct PlayerLayout<Artwork: View>: View {
+enum PlayerSize {
+    static let width: CGFloat = 484
+    static let height: CGFloat = 328
+    static let setupHeight: CGFloat = 448
+}
+
+// Keep the entire view hierarchy intact as the two measured traces unfold.
+// The transport moves first on play and returns last on pause. Scaling is
+// vertical only so every frequency retains its position during the transition.
+struct PlayerLayout<Artwork: View>: View, Animatable {
     let player: Player
+    nonisolated var expansion: Double
     @ViewBuilder let artwork: () -> Artwork
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 7) {
-                Text(title)
-                    .font(.system(size: 29, weight: .semibold, design: .rounded))
-                    .contentTransition(.opacity)
-                if let error = player.message {
-                    Text(error)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                } else if let output = player.route.output {
-                    Label(output.name, systemImage: output.bluetooth ? "headphones" : "speaker.wave.2.fill")
-                        .lineLimit(1)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("No audio output").foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 26)
-            .frame(height: 70)
-
-            artwork()
-                .frame(maxWidth: .infinity)
-                .frame(height: 210)
-                .padding(.vertical, 16)
-
-            Button { player.toggle() } label: {
-                Image(systemName: player.requested ? "pause.fill" : "play.fill")
-                    .font(.system(size: 29, weight: .bold))
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(Color(red: 0.03, green: 0.14, blue: 0.25))
-                    .offset(x: player.requested ? 0 : 2)
-                    .frame(width: 70, height: 70)
-            }
-            .buttonStyle(.glassProminent)
-            .buttonBorderShape(.circle)
-            .tint(Color(red: 0.65, green: 0.94, blue: 1))
-            .background(Color(red: 0.65, green: 0.94, blue: 1), in: Circle())
-            .keyboardShortcut(.space, modifiers: [])
-            .accessibilityLabel(player.requested ? "Pause masking" : "Play masking")
-            .help(player.requested ? "Pause (Space)" : "Play (Space)")
-        }
+    nonisolated var animatableData: Double {
+        get { expansion }
+        set { expansion = newValue }
     }
 
-    private var title: String {
-        switch player.phase {
-        case .idle: "Paused"
-        case .starting: "Starting…"
-        case .playing: "Masking"
-        case .reconnecting: "Reconnecting…"
-        case .waiting:
-            if player.route.muted { "Output muted" }
-            else { player.route.output == nil ? "Waiting for output" : "Waiting for input" }
-        case .stopping: "Pausing…"
+    var body: some View {
+        let travel = min(1, max(0, expansion * 1.25))
+        let reveal = min(1, max(0, (expansion - 0.30) / 0.70))
+        ZStack {
+            artwork()
+                .frame(maxWidth: .infinity)
+                .frame(height: 166)
+                .scaleEffect(x: 1, y: reduceMotion ? 1 : max(0.01, reveal))
+                .opacity(reveal)
+                .offset(y: -53)
+                .allowsHitTesting(reveal == 1)
+
+            VStack(spacing: 13) {
+                Button { player.toggle() } label: {
+                    Image(systemName: player.requested ? "pause.fill" : "play.fill")
+                        .font(.system(size: 28, weight: .medium))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: player.requested)
+                        .frame(width: 66, height: 66)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .keyboardShortcut(.space, modifiers: [])
+                .accessibilityLabel(player.requested ? "Pause masking" : "Play masking")
+                .help(player.requested ? "Pause (Space)" : "Play (Space)")
+                .scaleEffect(reduceMotion ? 1 : 1.14 - 0.14 * travel)
+
+                device
+                    .font(.body.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .padding(.horizontal, 28)
+                    .frame(height: 32, alignment: .top)
+            }
+            .offset(y: -5 + 99 * travel)
+        }
+        .frame(width: PlayerSize.width, height: PlayerSize.height)
+    }
+
+    private func symbol(for output: AudioEndpoint) -> String {
+        if output.name.localizedCaseInsensitiveContains("AirPods Max") { return "airpodsmax" }
+        if output.name.localizedCaseInsensitiveContains("AirPods Pro") { return "airpodspro" }
+        if output.name.localizedCaseInsensitiveContains("AirPods") { return "airpods" }
+        return output.bluetooth ? "headphones" : "speaker.wave.2.fill"
+    }
+
+    @ViewBuilder private var device: some View {
+        if let error = player.message {
+            Text(error)
+        } else if player.phase == .waiting, player.route.muted {
+            Label("Output muted", systemImage: "speaker.slash.fill")
+        } else if player.phase == .waiting, player.route.input == nil, player.route.output != nil {
+            Label("Waiting for a microphone", systemImage: "mic.slash.fill")
+        } else if let output = player.route.output {
+            Label(output.name, systemImage: symbol(for: output))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        } else {
+            Text("No audio output").foregroundStyle(.secondary)
         }
     }
 }

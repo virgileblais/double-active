@@ -9,8 +9,10 @@ struct DoubleActiveApp: App {
         @Bindable var player = player
         Window("Double Active", id: "main") {
             MainView(player: player)
+                .containerBackground(.thinMaterial, for: .window)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         .windowToolbarStyle(.unifiedCompact)
         .defaultPosition(.center)
@@ -49,13 +51,19 @@ struct MainView: View {
                 PlayerView(player: player)
             }
         }
-        .frame(width: 484, height: 448)
-        .preferredColorScheme(.dark)
+        .frame(width: PlayerSize.width, height: player.needsSetup ? PlayerSize.setupHeight : PlayerSize.height)
         .onAppear { AppDelegate.openMain = { openWindow(id: "main") } }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                SettingsLink { Label("Settings", systemImage: "gearshape") }
-                    .help("Settings (⌘,)")
+                if player.reduction == .unavailable {
+                    SettingsLink {
+                        Label("Reduce Loud Audio unavailable", systemImage: "speaker.badge.exclamationmark")
+                    }
+                    .help("Reduce Loud Audio is unavailable. Open Sound settings to retry.")
+                } else {
+                    SettingsLink { Label("Settings", systemImage: "gearshape") }
+                        .help("Settings (⌘,)")
+                }
             }
         }
     }

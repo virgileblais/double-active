@@ -6,6 +6,7 @@ struct LiveWaveform: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     @Environment(\.scenePhase) private var scene
     @State private var selection: Int?
+    @State private var hoverOrigin: CGPoint?
     @State private var snapshot: SpectrumSnapshot?
     @State private var frame = WaveformFrame.silent
     @State private var subscribed: MaskingSignal?
@@ -23,7 +24,7 @@ struct LiveWaveform: View {
                     if let selection, let snapshot, active != nil {
                         WaveformReadout(snapshot: snapshot, selection: selection, differentiate: differentiate)
                             .allowsHitTesting(false)
-                            .offset(y: -24)
+                            .offset(y: -20)
                     }
                 }
                 .contentShape(Rectangle())
@@ -31,9 +32,15 @@ struct LiveWaveform: View {
                     switch phase {
                     case .active(let point):
                         guard active != nil, frame != .silent else { return }
+                        // Play can reveal the spectrum under a stationary
+                        // pointer. Only show the readout after actual motion.
+                        guard let origin = hoverOrigin else { hoverOrigin = point; return }
+                        guard selection != nil || hypot(point.x - origin.x, point.y - origin.y) >= 2 else { return }
                         let band = FrequencyRibbon.band(at: point.x / max(1, geometry.size.width))
                         if selection != band { selection = band }
-                    case .ended: selection = nil
+                    case .ended:
+                        selection = nil
+                        hoverOrigin = nil
                     }
                 }
                 .accessibilityRepresentation {
@@ -52,6 +59,7 @@ struct LiveWaveform: View {
             subscribe(to: active)
             guard let active else {
                 selection = nil
+                hoverOrigin = nil
                 snapshot = nil
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.40)) { frame = .silent }
                 return
