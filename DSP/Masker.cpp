@@ -117,15 +117,23 @@ struct DAMasker {
     Voice voices[count];
     PlaybackBand meter[count];
     int meterFrames = 0;
-    const int meterWindow;
+    int meterWindow;
     bool measuring = false;
     uint32_t random;
     double gainStep, slew;
     uint64_t lastInput = 0, stale = 0;
-    const uint64_t staleLimit;
+    uint64_t staleLimit;
+    double outputRate = 0;
 
-    DAMasker(double rate, uint32_t seed)
-        : meterWindow(int(rate * 0.05)), random(seed ? seed : 1), staleLimit(uint64_t(rate)) {
+    DAMasker(double rate, uint32_t seed) : random(seed ? seed : 1) { configure(rate); }
+
+    void configure(double rate) {
+        if (outputRate == rate) return;
+        outputRate = rate;
+        meterWindow = int(rate * 0.05);
+        staleLimit = uint64_t(rate);
+        stale = 0;
+        resetMeter();
         // A slow second stage runs at the output sample rate, with each voice
         // limited to 1 dB per second before common power normalization.
         gainStep = -std::expm1(-1 / (rate * 5));
@@ -133,6 +141,7 @@ struct DAMasker {
         float total = 0;
         for (int i = 0; i < count; i++) {
             auto &v = voices[i];
+            v = {};
             v.mid.tune(frequencies[i], rate);
             v.side = v.mid;
             meter[i].left.tune(frequencies[i], rate);
@@ -238,6 +247,10 @@ DAMasker *DACreate(double rate, uint32_t seed) {
     return validRate(rate) ? new (std::nothrow) DAMasker(rate, seed) : nullptr;
 }
 
+void DASetOutputRate(DAMasker *m, double rate) {
+    if (validRate(rate)) m->configure(rate);
+}
+
 void DADestroy(DAMasker *m) {
     delete m;
 }
@@ -298,8 +311,7 @@ bool DARender(DAMasker *m, float *left, float *right, uint32_t frames) {
         normalization = 1 / std::sqrt(power);
         mid *= 0.916515f * normalization;
         side *= 0.4f * normalization;
-        // Fixed input headroom for PHASE normalization. The SPL target is
-        // applied downstream by the device-aware mixer, never as a PCM peak.
+        // Leave headroom for summing with other applications downstream.
         constexpr float rms = 0.04f;
         left[n] = (mid + side) * rms;
         right[n] = (mid - side) * rms;

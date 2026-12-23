@@ -1,7 +1,7 @@
 PRODUCT_NAME = Double Active
 PRODUCT_BUNDLE_IDENTIFIER = com.virgileblais.DoubleActive
 CODE_SIGN_ENTITLEMENTS = Config/App.entitlements
-SWIFT_OBJC_BRIDGING_HEADER = DSP/Masker.h
+SWIFT_OBJC_BRIDGING_HEADER = DSP/Bridge.h
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.utilities
 INFOPLIST_KEY_NSMicrophoneUsageDescription = Double Active measures nearby sound frequencies to adjust masking while you play. Audio stays on this Mac and is never saved.
