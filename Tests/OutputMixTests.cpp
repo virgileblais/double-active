@@ -56,7 +56,7 @@ void checkMix() {
     assert(DAOutputCallbacks(bus) == 100);
     assert(DAOutputFrames(mask) == 100 * frames);
     assert(DAOutputMaskGain(bus) == 1);
-    assert(DAOutputMeanSquare(bus) > 0.2f);
+    assert(std::abs(DAOutputMeanSquare(bus) - 0.01f) < 0.001f);
     assert(DAOutputReduction(bus) > 0.18 && DAOutputReduction(bus) < 0.21);
     double left = 0, right = 0;
     for (int i = 0; i < frames; ++i) {
@@ -97,6 +97,9 @@ void checkLayouts() {
     DAOutputRender(0, nullptr, in, nullptr, &io.out, nullptr, bus);
     assert(DAOutputInvalid(bus));
     for (float x : io.wet) assert(x == 0);
+    streams.data[2].mDataByteSize += sizeof(float);
+    DAOutputRender(0, nullptr, in, nullptr, &io.out, nullptr, bus);
+    assert(!DAOutputInvalid(bus));
     DAOutputDestroy(bus);
     assert(!DAOutputCreate(0, 2, 0, DAOutputReducing));
     assert(!DAOutputCreate(48000, 33, 0, DAOutputReducing));

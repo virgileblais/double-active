@@ -90,7 +90,7 @@ struct AudioRoute: Equatable, Sendable {
 enum OutputVolume {
     static let selectors = [
         kAudioDevicePropertyMute, kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
-        kAudioDevicePropertyVolumeScalar,
+        kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyVolumeDecibels,
     ]
 
     static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
@@ -119,6 +119,7 @@ enum OutputVolume {
 
 @MainActor
 final class RouteObserver {
+    var outputChanged: (() -> Void)?
     private var listener: AudioObjectPropertyListenerBlock?
     private var outputID: AudioDeviceID?
     private var watched: [AudioObjectPropertyAddress] = []
@@ -140,11 +141,13 @@ final class RouteObserver {
                 guard let self, self.listener != nil else { return }
                 // Don't re-enumerate microphones while a user changes volume.
                 if volumeOnly, let id = self.outputID {
+                    self.outputChanged?()
                     let silent = OutputVolume.isSilent(id)
                     guard self.silent != silent else { return }
                     self.silent = silent
                 } else {
                     self.watchVolume(try? AudioHardwareSystem.shared.defaultOutputDevice?.id)
+                    if count > 0 && self.outputID != nil { self.outputChanged?() }
                 }
                 onChange()
             }
@@ -166,8 +169,17 @@ final class RouteObserver {
         watched = []
         outputID = id
         guard let id else { return }
-        for selector in OutputVolume.selectors {
-            var address = OutputVolume.address(selector)
+        let device = AudioHardwareDevice(id: id)
+        let count = (try? device.outputStreamConfiguration.reduce(0) { $0 + $1.mNumberChannels }) ?? 0
+        // Bluetooth devices often expose independent channel volume controls
+        // and no master. Reevaluate the threshold on any channel change.
+        var properties = [PropertyAddress(kAudioDevicePropertyNominalSampleRate)]
+        for channel: UInt32 in 0...min(count, 32) {
+            properties += OutputVolume.selectors.map {
+                PropertyAddress($0, scope: kAudioObjectPropertyScopeOutput, element: channel)
+            }
+        }
+        for var address in properties {
             if AudioObjectHasProperty(id, &address),
                AudioObjectAddPropertyListenerBlock(id, &address, .main, listener) == noErr {
                 watched.append(address)

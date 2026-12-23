@@ -99,7 +99,7 @@ struct DAOutputMix {
                 }
                 if (mode != DAOutputDirect) {
                     reducer.process(values);
-                    average += meterStep * (reducer.power() - average);
+                    average += meterStep * (reducer.power() * reducer.gain() * reducer.gain() - average);
                 }
                 for (unsigned c = 0; c < channels; ++c) output.sample(c, frame) = values[c];
             }
@@ -184,6 +184,9 @@ OSStatus DAOutputRender(AudioDeviceID, const AudioTimeStamp*, const AudioBufferL
         mix->invalid.store(true, relaxed);
         return noErr;
     }
+    // A Bluetooth profile switch can deliver a single empty cycle followed
+    // by a valid layout. Report current health, not a stale startup fault.
+    mix->invalid.store(false, relaxed);
     mix->render(input, output);
     return noErr;
 }
