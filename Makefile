@@ -1,12 +1,17 @@
 .PHONY: test
 
-test: .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/ShortcutTests
+test: .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/ShortcutTests
+	.build/LoudnessTests
 	.build/WaveformTests
 	.build/RouteTests
 	.build/MaskerTests
 	.build/EngineTests
 	.build/PlayerTests
 	.build/ShortcutTests
+
+.build/LoudnessTests: Tests/LoudnessTests.cpp DSP/Loudness.cpp DSP/Loudness.hpp
+	mkdir -p .build
+	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP DSP/Loudness.cpp Tests/LoudnessTests.cpp -o $@
 
 .build/MaskerTests: Tests/MaskerTests.cpp DSP/Masker.cpp DSP/Masker.h
 	mkdir -p .build
