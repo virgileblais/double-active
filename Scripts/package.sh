@@ -21,6 +21,7 @@ verify_app() {
     codesign --verify --deep --strict "$bundle"
     codesign --verify --strict "$extension"
     plutil -lint "$bundle/Contents/Resources/PrivacyInfo.xcprivacy"
+    plutil -extract NSAudioCaptureUsageDescription raw "$bundle/Contents/Info.plist" >/dev/null
     plutil -extract NSMicrophoneUsageDescription raw "$bundle/Contents/Info.plist" >/dev/null
     test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$extension/Contents/Info.plist")" = com.apple.widgetkit-extension
     for target in "$bundle" "$extension"; do

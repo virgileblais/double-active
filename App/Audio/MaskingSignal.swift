@@ -27,7 +27,7 @@ struct SpectrumSnapshot {
 // their lifetime. Shared mutable state consists entirely of C++ atomics.
 final class MaskingSignal: @unchecked Sendable {
     static let rate = 48_000.0
-    private let state: OpaquePointer
+    let state: OpaquePointer
 
     init() throws {
         guard let state = DACreate(Self.rate, .random(in: 1...UInt32.max)) else {

@@ -149,13 +149,15 @@ bool DAOutputHasSignal(const DAOutputMix* mix) { return mix->verified.load(relax
 bool DAOutputInvalid(const DAOutputMix* mix) { return mix->invalid.load(relaxed); }
 uint64_t DAOutputCallbacks(const DAOutputMix* mix) { return mix->callbacks.load(relaxed); }
 
-OSStatus DAUseTapInputs(AudioDeviceID device, AudioDeviceIOProcID proc, uint32_t count, uint32_t taps) {
+OSStatus DARegisterOutput(AudioDeviceID device, DAOutputMix* mix, AudioDeviceIOProcID* proc,
+                          uint32_t count, uint32_t taps) {
     if (count < taps || count > 1024) return kAudioHardwareIllegalOperationError;
-    if (count == taps) return noErr;
+    const auto registration = AudioDeviceCreateIOProcID(device, DAOutputRender, mix, proc);
+    if (registration != noErr || count == taps) return registration;
     const auto size = offsetof(AudioHardwareIOProcStreamUsage, mStreamIsOn) + count * sizeof(UInt32);
     auto* usage = static_cast<AudioHardwareIOProcStreamUsage*>(std::calloc(1, size));
     if (!usage) return kAudioHardwareUnspecifiedError;
-    usage->mIOProc = reinterpret_cast<void*>(proc);
+    usage->mIOProc = reinterpret_cast<void*>(*proc);
     usage->mNumberStreams = count;
     for (unsigned i = count - taps; i < count; ++i) usage->mStreamIsOn[i] = 1;
     AudioObjectPropertyAddress key = {

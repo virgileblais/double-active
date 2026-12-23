@@ -41,6 +41,7 @@
 		A10000000000000000000006 /* Control.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Control.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000007 /* Control.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Control.entitlements; sourceTree = "<group>"; };
 		A10000000000000000000008 /* Control-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Control-Info.plist"; sourceTree = "<group>"; };
+		A10000000000000000000009 /* App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -74,6 +75,7 @@
 				A10000000000000000000007 /* Control.entitlements */,
 				A10000000000000000000008 /* Control-Info.plist */,
 				A10000000000000000000004 /* App.entitlements */,
+				A10000000000000000000009 /* App-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";

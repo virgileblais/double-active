@@ -26,8 +26,8 @@ uint64_t DAOutputCallbacks(const DAOutputMix* mix);
 
 // Disable the physical inputs of a duplex device before starting the IOProc.
 // The tap streams, if any, are the final inputs on the private aggregate.
-OSStatus DAUseTapInputs(AudioDeviceID device, AudioDeviceIOProcID proc,
-                        uint32_t inputCount, uint32_t tapCount);
+OSStatus DARegisterOutput(AudioDeviceID device, DAOutputMix* mix, AudioDeviceIOProcID* proc,
+                          uint32_t inputCount, uint32_t tapCount);
 OSStatus DAOutputRender(AudioDeviceID device, const AudioTimeStamp* now,
                         const AudioBufferList* inputs, const AudioTimeStamp* inputTime,
                         AudioBufferList* outputs, const AudioTimeStamp* outputTime, void* context);

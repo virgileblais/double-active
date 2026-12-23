@@ -44,7 +44,8 @@ double AWeighting::measure(double x, State& s) const {
 }
 
 Loudness::Loudness(double rate, unsigned count)
-    : channels(count), window(std::lround(rate * 0.010)), ramp(std::lround(rate * 0.003)),
+    : channels(count), window(unsigned(std::lround(rate * 0.010))),
+      ramp(unsigned(std::lround(rate * 0.003))),
       delayFrames(window + ramp), recovery(-std::expm1(-1 / (rate * 0.22))), filter(rate),
       states(count), energy(window * count), sums(count), gains(ramp, 1),
       delay(delayFrames * count), maxima(delayFrames + 2), gainSum(ramp) {}
