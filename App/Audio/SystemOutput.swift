@@ -11,7 +11,6 @@ actor SystemOutput {
     private var opening: Task<Void, Never>?
     private var generation = 0
     private var recovery = OutputRecovery()
-    private var lastValidation = ContinuousClock.now
     private var lastCallback: UInt64 = 0
     private var lastProgress = ContinuousClock.now
 
@@ -41,7 +40,7 @@ actor SystemOutput {
         if path?.mode == .direct { closePath() }
     }
 
-    func configure(_ next: ReductionRequest?, polling: Bool = false) -> ReductionStatus {
+    func configure(_ next: ReductionRequest?) -> ReductionStatus {
         guard !Task.isCancelled else { return .off }
         let newRoute = next?.output != request?.output || next?.retry != request?.retry
         request = next
@@ -53,11 +52,6 @@ actor SystemOutput {
         guard let next else { return .off }
         if let status = recovery.pending(at: .now) { return status }
         if opening != nil { return .requestingAccess }
-        // While waiting for the first sound, the common poll reads two
-        // atomics. Device, volume and settings events always bypass this path.
-        if polling, let path, path.mode == .checking, !path.verified, !path.invalid,
-           lastValidation.duration(to: .now) < .seconds(1) { return .checking }
-        lastValidation = .now
         do {
             let format = try OutputFormat(next.output)
             if let path, path.mode != .direct {
@@ -71,22 +65,9 @@ actor SystemOutput {
                     guard !path.invalid, lastProgress.duration(to: .now) < .seconds(2)
                     else { throw AudioError.outputUnavailable }
                     let reference = apply(next, to: path)
-                    switch path.mode {
-                    case .checking where path.verified:
-                        // A denied tap can still deliver buffers filled with
-                        // zeros. Only take over playback after verifying PCM
-                        // from another app on this exact route.
-                        let processed = try OutputPath(format: format, mode: .reducing)
-                        _ = apply(next, to: processed)
-                        try processed.start()
-                        install(processed)
-                        return .checking
-                    case .reducing where path.callbacks > 0:
-                        recovery = OutputRecovery()
-                        return .reading(reference: reference, power: path.power, gain: path.gain)
-                    default:
-                        return .checking
-                    }
+                    guard path.callbacks > 0 else { return .requestingAccess }
+                    recovery = OutputRecovery()
+                    return .reading(reference: reference, power: path.power, gain: path.gain)
                 }
             }
             beginAccess(format)
@@ -108,22 +89,30 @@ actor SystemOutput {
     private func beginAccess(_ format: OutputFormat) {
         let token = generation
         opening = Task { [weak self] in
-            let path = try? await OutputPath.checkAccess(format)
-            guard !Task.isCancelled else { path?.close(); return }
-            await self?.completeAccess(path, token: token)
+            let access = await OutputAccess.verify(format)
+            guard !Task.isCancelled else { return }
+            await self?.completeAccess(access, format: format, token: token)
         }
     }
 
-    private func completeAccess(_ candidate: sending OutputPath?, token: Int) {
-        guard token == generation, let request else { candidate?.close(); return }
+    private func completeAccess(_ access: OutputAccess, format: OutputFormat, token: Int) {
+        guard token == generation, let request else { return }
         opening = nil
-        guard let candidate, candidate.format == (try? OutputFormat(request.output)) else {
-            candidate?.close()
-            recovery.recordFailure(at: .now)
+        guard access != .unverified else {
+            recovery.stop()
             return
         }
-        _ = apply(request, to: candidate)
-        install(candidate)
+        do {
+            guard access == .verified, format == (try OutputFormat(request.output)) else {
+                throw AudioError.routeChanged
+            }
+            let path = try OutputPath(format: format, mode: .reducing)
+            _ = apply(request, to: path)
+            try path.start()
+            install(path)
+        } catch {
+            recovery.recordFailure(at: .now)
+        }
     }
 
     private func cancelOpen() {
@@ -158,30 +147,14 @@ actor SystemOutput {
     }
 }
 
-extension OutputPath {
-    // The permission prompt can stay open indefinitely. Transfer ownership
-    // once on completion and keep the audio actor available for pause or quit.
-    static func checkAccess(_ format: OutputFormat) async throws -> sending OutputPath {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let path = try OutputPath(format: format, mode: .checking)
-                    try path.start()
-                    continuation.resume(returning: path)
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
-        }
-    }
-}
-
 // HAL can time out while the user is reading the first permission prompt,
 // or briefly reject a stream during a Bluetooth profile change. Retry only
 // a bounded number of times. A new device or an explicit Retry starts over.
 struct OutputRecovery {
     private var failures = 0
     private var nextAttempt: ContinuousClock.Instant?
+
+    mutating func stop() { failures = 3 }
 
     mutating func recordFailure(at now: ContinuousClock.Instant) {
         failures += 1

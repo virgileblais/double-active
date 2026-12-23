@@ -30,7 +30,7 @@ struct OutputTests {
 
         let hal = AudioHardwareSystem.shared
         let original = try Set(hal.taps.map(\.id))
-        let check = try OutputPath(format: format, mode: .checking)
+        let check = try OutputPath(format: format, mode: .reducing)
         precondition(!check.verified && check.callbacks == 0)
         let created = try Set(hal.taps.map(\.id)).subtracting(original)
         precondition(created.count == format.channels.count)
@@ -38,7 +38,7 @@ struct OutputTests {
             let tap = try AudioHardwareTap(id: id).description
             let own = try hal.process(for: getpid())!
             precondition(tap.isPrivate && tap.isExclusive && tap.processes.contains(own.id))
-            precondition(tap.deviceUID == output.uid && tap.muteBehavior == .unmuted)
+            precondition(tap.deviceUID == output.uid && tap.muteBehavior == .mutedWhenTapped)
         }
         check.close()
         for _ in 0..<20 {
@@ -47,7 +47,7 @@ struct OutputTests {
         }
         let remaining = try Set(hal.taps.map(\.id))
         precondition(remaining.isDisjoint(with: created))
-        print("PASS: private unmuted tap scoped to current device, host excluded, no capture, complete cleanup")
+        print("PASS: private unstarted tap scoped to current device, host excluded, no capture, complete cleanup")
 
         let first = try OutputPath(format: format, mode: .direct)
         let second = SystemOutput()

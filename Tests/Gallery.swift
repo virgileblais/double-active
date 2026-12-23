@@ -34,7 +34,7 @@ private actor PreviewAudio: AudioBackend {
         return signal
     }
     func play() {}
-    func reduceLoudAudio(_ request: ReductionRequest?, polling: Bool) -> ReductionStatus {
+    func reduceLoudAudio(_ request: ReductionRequest?) -> ReductionStatus {
         request == nil ? .off : .active(level: 74, reduction: 4)
     }
     func stop() {}

@@ -81,9 +81,9 @@ actor AudioService {
 
     func play() async { await output.setPlaying(true) }
 
-    func reduceLoudAudio(_ request: ReductionRequest?, polling: Bool) async -> ReductionStatus {
+    func reduceLoudAudio(_ request: ReductionRequest?) async -> ReductionStatus {
         guard !Task.isCancelled else { return .off }
-        return await output.configure(request, polling: polling)
+        return await output.configure(request)
     }
 
     func stop() async {

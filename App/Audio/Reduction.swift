@@ -36,7 +36,7 @@ struct ReductionRequest: Equatable, Sendable {
 }
 
 enum ReductionStatus: Equatable, Sendable {
-    case off, setup, waitingForDevice, requestingAccess, checking, unavailable
+    case off, setup, waitingForDevice, requestingAccess, unavailable
     case active(level: Int?, reduction: Int)
 
     static func reading(reference: Float, power: Float, gain: Float) -> Self {

@@ -26,7 +26,7 @@ private actor TestAudio: AudioBackend {
 
     func play() { precondition(running != nil) }
 
-    func reduceLoudAudio(_ request: ReductionRequest?, polling: Bool) -> ReductionStatus {
+    func reduceLoudAudio(_ request: ReductionRequest?) -> ReductionStatus {
         reductions.append(request)
         return request == nil ? .off : .active(level: 68, reduction: 2)
     }
@@ -54,6 +54,9 @@ struct PlayerTests {
         retry.recordFailure(at: now)
         precondition(retry.pending(at: now.advanced(by: .seconds(60))) == .unavailable)
 
+        var denied = OutputRecovery()
+        denied.stop()
+        precondition(denied.pending(at: now.advanced(by: .seconds(60))) == .unavailable)
         let suite = "PlayerTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }

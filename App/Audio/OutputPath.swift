@@ -35,7 +35,7 @@ struct OutputFormat: Equatable, Sendable {
 // Owned by AudioService. No Swift code runs in the HAL callback. A private
 // aggregate shares the output device's clock without becoming the Mac's default.
 final class OutputPath {
-    enum Mode { case direct, checking, reducing }
+    enum Mode: Equatable { case direct, checking(AudioObjectID), reducing }
 
     let format: OutputFormat
     let mode: Mode
@@ -72,17 +72,32 @@ final class OutputPath {
         guard let ownProcess = try hal.process(for: getpid()) else { throw AudioError.outputUnavailable }
         var entries: [[String: Any]] = []
         for (index, channels) in format.channels.enumerated() {
-            // Exclude the entire host process to avoid feeding the processed
-            // signal back into itself. Other devices keep their normal paths.
-            let description = CATapDescription(
-                excludingProcesses: [ownProcess.id], deviceUID: format.device.uid, stream: UInt(index)
-            )
+            let description: CATapDescription
+            switch mode {
+            case .direct: throw AudioError.unsupportedFormat
+            case .checking(let helper):
+                // Only the helper is muted. The user's programs keep playing
+                // normally throughout the permission prompt and verification.
+                guard helper != kAudioObjectUnknown, helper != ownProcess.id else { throw AudioError.routeChanged }
+                description = CATapDescription(processes: [helper], deviceUID: format.device.uid, stream: UInt(index))
+                description.muteBehavior = .muted
+            case .reducing:
+                // Exclude the entire host to prevent a feedback loop.
+                description = CATapDescription(
+                    excludingProcesses: [ownProcess.id], deviceUID: format.device.uid, stream: UInt(index)
+                )
+                description.muteBehavior = .mutedWhenTapped
+            }
+            description.isProcessRestoreEnabled = false
             description.name = "Double Active"
             description.isPrivate = true
-            description.muteBehavior = mode == .reducing ? .mutedWhenTapped : .unmuted
             guard let tap = try hal.makeProcessTap(description: description)
             else { throw AudioError.outputUnavailable }
             taps.append(tap)
+            let actual = try tap.description
+            guard actual.isPrivate, actual.isExclusive == description.isExclusive,
+                  actual.processes == description.processes, actual.muteBehavior == description.muteBehavior,
+                  actual.deviceUID == format.device.uid else { throw AudioError.outputUnavailable }
             let stream = try tap.format
             guard OutputFormat.valid(stream, rate: format.rate), stream.mChannelsPerFrame == channels
             else { throw AudioError.unsupportedFormat }

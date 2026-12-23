@@ -76,11 +76,11 @@ struct LimitControls: View {
                 ProgressView().controlSize(.small)
                 Text("Connecting to system audio…")
             }
-        case .checking, .unavailable:
+        case .unavailable:
             VStack(alignment: .leading, spacing: 7) {
-                Text(player.reduction == .unavailable ? "Reduction unavailable" : "Waiting for audio from another app")
+                Text("Reduction unavailable")
                     .fontWeight(.medium)
-                Text("If audio is already playing, allow Double Active under System Audio Recording Only, then retry.")
+                Text("Allow Double Active under System Audio Recording Only, then retry. Audio is playing without reduction.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
