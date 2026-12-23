@@ -3,20 +3,9 @@ import SwiftUI
 struct PlayerView: View {
     let player: Player
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         PlayerLayout(player: player) {
-            Group {
-                if let signal = player.signal, player.phase == .playing {
-                    LiveWaveform(signal: signal)
-                        .id(ObjectIdentifier(signal))
-                } else {
-                    Waveform(frame: .resting)
-                        .accessibilityHidden(true)
-                }
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: player.phase == .playing)
+            LiveWaveform(signal: player.phase == .playing ? player.signal : nil)
         }
     }
 }

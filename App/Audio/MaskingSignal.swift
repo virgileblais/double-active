@@ -6,11 +6,10 @@ struct SpectrumSnapshot {
 
     let ambientPower: Double
     let maskingPower: Double
-    let outputFrames: UInt64
 
     // Keep the total energy as well as each band's share. A whisper and a
     // loud tone at the same frequency should have different visual weight.
-    init(ambient: [Double], masking: [Double], outputFrames: UInt64) {
+    init(ambient: [Double], masking: [Double]) {
         precondition(ambient.count == Int(DABandCount) && ambient.count == masking.count)
         func distribution(_ powers: [Double], floor: Double) -> ([Double], Double) {
             let values = powers.map { $0.isFinite ? max(0, $0 - floor) : 0 }
@@ -19,7 +18,6 @@ struct SpectrumSnapshot {
         }
         (self.ambient, ambientPower) = distribution(ambient, floor: 6.3e-8)
         (self.masking, maskingPower) = distribution(masking, floor: 0)
-        self.outputFrames = outputFrames
     }
 }
 
@@ -46,8 +44,7 @@ final class MaskingSignal: @unchecked Sendable {
         let bands = 0..<Int32(DABandCount)
         return SpectrumSnapshot(
             ambient: bands.map { Double(DAInputPower(state, $0)) },
-            masking: bands.map { Double(DAOutputPower(state, $0)) },
-            outputFrames: outputFrames
+            masking: bands.map { Double(DAOutputPower(state, $0)) }
         )
     }
 

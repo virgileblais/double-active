@@ -38,7 +38,7 @@ DSP_OBJECTS = .build/Masker.o .build/Loudness.o .build/OutputMix.o
 	mkdir -p .build
 	xcrun clang++ -std=c++17 -mmacosx-version-min=26.0 -O2 -c $< -o $@
 
-.build/WaveformTests: Tests/WaveformTests.swift App/Views/WaveformMotion.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
+.build/WaveformTests: Tests/WaveformTests.swift App/Views/WaveformGeometry.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
 .build/RouteTests: Tests/RouteTests.swift App/Audio/AudioRoute.swift
@@ -65,7 +65,7 @@ gallery: .build/Gallery
 	"$(shell xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" App/AppIcon.icon --export-image --output-file .build/Icon.png --platform macOS --rendition Default --width 512 --height 512 --scale 1
 	.build/Gallery
 
-.build/Gallery: Tests/Gallery.swift Tests/WaveformCapture.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
+.build/Gallery: Tests/Gallery.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
 .build/ShortcutTests: Tests/ShortcutTests.swift App/System/GlobalShortcut.swift
@@ -97,5 +97,5 @@ dmg: build
 test-waveform: .build/WaveformRenderingTests
 	.build/WaveformRenderingTests
 
-.build/WaveformRenderingTests: Tests/WaveformRenderingTests.swift Tests/WaveformCapture.swift $(WAVEFORM_SOURCES) $(AUDIO_SOURCES) $(DSP_OBJECTS)
+.build/WaveformRenderingTests: Tests/WaveformRenderingTests.swift $(WAVEFORM_SOURCES) $(AUDIO_SOURCES) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -O -import-objc-header DSP/Bridge.h $^ -lc++ -o $@

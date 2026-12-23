@@ -60,24 +60,15 @@ struct Gallery {
         try render("AudioSetup", SystemAudioSetup(player: ready).frame(width: 484, height: 448).background(Soundscape()))
         ready.setReductionEnabled(true)
         ready.observeOutput()
-        let renderer = try WaveformRenderer()
-        let resting = try renderer.capture(.resting)
-        try renderPlayer("Player", player: ready, image: resting)
+        try renderPlayer("Player", player: ready)
         ready.toggle()
         await ready.waitForTransition()
         let snapshot = ready.signal!.snapshot
-        var motion = WaveformMotion()
-        let frame = motion.advance(snapshot)
-        try renderPlayer("Playing", player: ready, image: renderer.capture(frame))
-        let style = WaveformStyle(highContrast: true, differentiate: true, selection: 7)
-        let highlighted = try renderer.capture(frame, style: style)
-        try render("Contrast", PlayerLayout(player: ready) {
-            Image(decorative: highlighted, scale: 2)
-                .overlay { WaveformReadout(snapshot: snapshot, selection: 7, differentiate: true) }
-        }.frame(width: 484, height: 448).background(Soundscape()))
+        try renderPlayer("Playing", player: ready, snapshot: snapshot)
+        try renderPlayer("Contrast", player: ready, snapshot: snapshot, selection: 7)
         ready.pause(reason: AudioError.outputUnavailable.localizedDescription)
         await ready.waitForTransition()
-        try renderPlayer("OutputIssue", player: ready, image: resting)
+        try renderPlayer("OutputIssue", player: ready)
         try render("General", GeneralSettings(player: ready).frame(width: 470, height: 440), dark: false)
         try render("Sound", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
         ready.preferences.loudAudio.decibels = 70
@@ -89,14 +80,22 @@ struct Gallery {
         )).frame(width: 484, height: 448).background(Soundscape()))
     }
 
-    // NSView caching omits the Metal layer. Composite the same render pass
-    // with the native player at its actual 2× backing resolution.
     @MainActor
-    static func renderPlayer(_ name: String, player: Player, image: CGImage) throws {
-        let view = PlayerLayout(player: player) { Image(decorative: image, scale: 2) }
-            .frame(width: 484, height: 448)
-            .background(Soundscape())
-            .environment(\.colorScheme, .dark)
+    static func renderPlayer(
+        _ name: String, player: Player, snapshot: SpectrumSnapshot? = nil, selection: Int? = nil
+    ) throws {
+        let view = PlayerLayout(player: player) {
+            Waveform(frame: snapshot.map(WaveformFrame.init) ?? .silent, selection: selection, differentiate: selection != nil)
+                .overlay(alignment: .top) {
+                    if let snapshot, let selection {
+                        WaveformReadout(snapshot: snapshot, selection: selection, differentiate: true)
+                            .offset(y: -24)
+                    }
+                }
+        }
+        .frame(width: 484, height: 448)
+        .background(Soundscape())
+        .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         let bitmap = NSBitmapImageRep(cgImage: renderer.cgImage!)
