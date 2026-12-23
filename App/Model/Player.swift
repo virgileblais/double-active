@@ -4,7 +4,7 @@ import Observation
 protocol AudioBackend: Actor {
     func start(route: AudioRoute) async throws -> MaskingSignal
     func play() async
-    func reduceLoudAudio(_ request: ReductionRequest?) async -> ReductionStatus
+    func reduceLoudAudio(_ request: ReductionRequest?, polling: Bool) async -> ReductionStatus
     func stop() async
 }
 
@@ -150,8 +150,10 @@ final class Player {
             reduction = !settings.enabled ? .off : (needsAudioSetup ? .setup : .waitingForDevice)
         }
         reductionTask = Task { [weak self, audio] in
+            var polling = false
             while !Task.isCancelled {
-                let status = await audio.reduceLoudAudio(request)
+                let status = await audio.reduceLoudAudio(request, polling: polling)
+                polling = true
                 guard !Task.isCancelled, request != nil, self != nil else { return }
                 if self?.reduction != status { self?.reduction = status }
                 if status == .unavailable { return }
@@ -166,7 +168,7 @@ final class Player {
         reductionTask?.cancel()
         if requested { pause() }
         await waitForTransition()
-        _ = await audio.reduceLoudAudio(nil)
+        _ = await audio.reduceLoudAudio(nil, polling: false)
     }
 
     // Keep the play request through temporary disconnects. Only one transition

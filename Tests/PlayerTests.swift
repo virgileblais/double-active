@@ -26,7 +26,7 @@ private actor TestAudio: AudioBackend {
 
     func play() { precondition(running != nil) }
 
-    func reduceLoudAudio(_ request: ReductionRequest?) -> ReductionStatus {
+    func reduceLoudAudio(_ request: ReductionRequest?, polling: Bool) -> ReductionStatus {
         reductions.append(request)
         return request == nil ? .off : .active(level: 68, reduction: 2)
     }
@@ -42,6 +42,18 @@ private actor TestAudio: AudioBackend {
 struct PlayerTests {
     @MainActor
     static func main() async throws {
+        let now = ContinuousClock.now
+        var retry = OutputRecovery()
+        precondition(retry.pending(at: now) == nil)
+        retry.recordFailure(at: now)
+        precondition(retry.pending(at: now) == .requestingAccess)
+        precondition(retry.pending(at: now.advanced(by: .milliseconds(350))) == nil)
+        retry.recordFailure(at: now)
+        precondition(retry.pending(at: now.advanced(by: .seconds(1))) == .requestingAccess)
+        precondition(retry.pending(at: now.advanced(by: .seconds(2))) == nil)
+        retry.recordFailure(at: now)
+        precondition(retry.pending(at: now.advanced(by: .seconds(60))) == .unavailable)
+
         let suite = "PlayerTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
