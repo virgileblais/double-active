@@ -63,3 +63,37 @@ struct SetupView: View {
         }
     }
 }
+
+struct SystemAudioSetup: View {
+    let player: Player
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "speaker.wave.2.fill")
+                .foregroundStyle(.primary)
+                .font(.system(size: 42, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
+                .padding(24)
+                .glassEffect(.regular, in: .circle)
+            Text("Reduce Loud Audio")
+                .font(.system(size: 26, weight: .semibold, design: .rounded))
+            Text("Allow system audio access to reduce loud passages from apps on your Mac. This works even when masking is paused.")
+                .frame(width: 350)
+            Text("The starting limit is an estimated \(player.preferences.loudAudio.decibels) dBA. You can change it in Sound settings. Audio stays on this Mac.")
+                .foregroundStyle(.secondary)
+                .frame(width: 340)
+            Button { player.setReductionEnabled(true) } label: {
+                Text("Allow System Audio").fontWeight(.medium).foregroundStyle(.white).padding(.horizontal, 22)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.blue)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+            .padding(.top, 4)
+            Button("Continue Without Reduction") { player.setReductionEnabled(false) }
+                .buttonStyle(.link)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}

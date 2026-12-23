@@ -4,7 +4,7 @@ import SwiftUI
 // Renders only our own views into local bitmaps, without accessing a display,
 // running a microphone, registering a shortcut or touching the user's defaults.
 private actor PreviewAudio: AudioBackend {
-    func start(route: AudioRoute, calibrated: Bool) throws -> MaskingSignal {
+    func start(route: AudioRoute) throws -> MaskingSignal {
         let signal = try MaskingSignal()
         signal.setMetering(true)
         // Play a synthetic room into memory only. A midrange sound appears
@@ -33,7 +33,10 @@ private actor PreviewAudio: AudioBackend {
         feed([(115, 0.038), (180, 0.062), (680, 0.14), (1250, 0.05), (3100, 0.047)], seconds: 2)
         return signal
     }
-    func apply(_ limit: SoundLimit) {}
+    func play() {}
+    func reduceLoudAudio(_ request: ReductionRequest?) -> ReductionStatus {
+        request == nil ? .off : .active(level: 74, reduction: 4)
+    }
     func stop() {}
 }
 
@@ -54,6 +57,9 @@ struct Gallery {
         let denied = Player(defaults: defaults, currentRoute: { route }, authorization: { .denied })
         try render("Denied", SetupView(player: denied).frame(width: 484, height: 448).background(Soundscape()))
         let ready = Player(defaults: defaults, audio: PreviewAudio(), currentRoute: { route }, authorization: { .authorized })
+        try render("AudioSetup", SystemAudioSetup(player: ready).frame(width: 484, height: 448).background(Soundscape()))
+        ready.setReductionEnabled(true)
+        ready.observeOutput()
         let renderer = try WaveformRenderer()
         let resting = try renderer.capture(.resting)
         try renderPlayer("Player", player: ready, image: resting)
@@ -74,9 +80,9 @@ struct Gallery {
         try renderPlayer("OutputIssue", player: ready, image: resting)
         try render("General", GeneralSettings(player: ready).frame(width: 470, height: 440), dark: false)
         try render("Sound", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
-        ready.preferences.limit.decibels = 48
+        ready.preferences.loudAudio.decibels = 70
         try render("Custom", SoundSettings(player: ready).frame(width: 470, height: 440))
-        ready.preferences.limit.enabled = false
+        ready.setReductionEnabled(false)
         try render("Off", SoundSettings(player: ready).frame(width: 470, height: 440), dark: false)
         try render("Restricted", SetupView(player: Player(
             defaults: defaults, currentRoute: { route }, authorization: { .restricted }

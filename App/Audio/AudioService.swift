@@ -18,14 +18,14 @@ enum AudioError: LocalizedError {
 // AVCaptureSession start/stop are blocking. Only this actor owns the session.
 // The serial capture delegate and render callback share the lock-free signal.
 actor AudioService {
-    private var output: AudioOutput?
+    private let output = SystemOutput()
     private var input: AVCaptureSession?
     private var sink: InputSink?
     private let queue = DispatchQueue(label: "Double Active.analysis", qos: .userInitiated)
 
-    func start(route: AudioRoute, calibrated: Bool) async throws -> MaskingSignal {
+    func start(route: AudioRoute) async throws -> MaskingSignal {
         try Task.checkCancellation()
-        guard route.output != nil else { throw AudioError.noOutput }
+        guard let device = route.output else { throw AudioError.noOutput }
         guard let mic = route.input else { throw AudioError.noInput }
         let signal = try MaskingSignal()
         do {
@@ -34,7 +34,7 @@ actor AudioService {
             try startInput(mic, signal: signal)
             try Task.checkCancellation()
             guard AudioRoute.current() == route else { throw AudioError.routeChanged }
-            output = try AudioOutput(signal: signal, calibrated: calibrated)
+            try await output.attach(signal, to: device)
 
             // A successful start can still leave a driver stalled. Stay muted
             // until both devices are delivering buffers on this exact route.
@@ -79,14 +79,17 @@ actor AudioService {
         guard session.isRunning else { throw AudioError.inputStopped }
     }
 
-    func apply(_ limit: SoundLimit) { output?.apply(limit) }
+    func play() async { await output.setPlaying(true) }
+
+    func reduceLoudAudio(_ request: ReductionRequest?) async -> ReductionStatus {
+        await output.configure(request)
+    }
 
     func stop() async {
-        output?.mute()
+        await output.setPlaying(false)
         input?.stopRunning()
-        if output != nil { try? await Task.sleep(for: .milliseconds(100)) }
-        output?.stop()
-        output = nil
+        if input != nil { try? await Task.sleep(for: .milliseconds(90)) }
+        await output.detach()
         input = nil
         sink = nil
     }

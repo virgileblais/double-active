@@ -1,5 +1,4 @@
 import AVFoundation
-import PHASE
 
 @main
 struct EngineTests {
@@ -50,16 +49,6 @@ struct EngineTests {
         precondition(signal.snapshot.ambient.allSatisfy { $0 == 0 })
         let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480)!
-        let source = try AudioOutput.definition(calibrated: true)
-        precondition(source.normalize && source.calibrationMode == .absoluteSpl)
-        let raw = try AudioOutput.definition(calibrated: false)
-        precondition(!raw.normalize && raw.calibrationMode == .none)
-        for target in SoundLimit.range {
-            let gain = SoundLimit(decibels: target).attenuation
-            precondition(gain > 0 && gain <= 1)
-            precondition(abs(source.level + 20 * log10(gain) - Double(target)) < 1e-8)
-        }
-        precondition(SoundLimit(enabled: false).attenuation == 1)
         var silent = ObjCBool(false)
         buffer.frameLength = buffer.frameCapacity
         func pull() {
@@ -106,6 +95,6 @@ struct EngineTests {
         }
         precondition(peak > 0.05 && peak < 1)
         precondition(signal.outputFrames == UInt64(480 * (blocks * cases.count + 1)))
-        print("PASS: \(cases.count) microphone formats → adaptive mix → 48 kHz stereo PHASE pull stream and SPL scale, input peak \(peak)")
+        print("PASS: \(cases.count) microphone formats → adaptive mix → 48 kHz stereo render, input peak \(peak)")
     }
 }

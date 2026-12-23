@@ -41,8 +41,10 @@ struct MainView: View {
     var body: some View {
         ZStack {
             Soundscape()
-            if player.needsSetup {
+            if player.needsMicrophoneSetup {
                 SetupView(player: player)
+            } else if player.needsAudioSetup {
+                SystemAudioSetup(player: player)
             } else {
                 PlayerView(player: player)
             }
@@ -98,10 +100,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        routeObserver.outputChanged = { Player.shared.refreshReduction() }
         routeObserver.observe { Player.shared.refreshRoute() }
+        Player.shared.observeOutput()
         GlobalShortcut.shared.install { Task { await AppDelegate.toggleFromSystem() } }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil
         )
     }
 
@@ -114,10 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let player = Player.shared
-        guard player.requested || player.phase != .idle else { return .terminateNow }
-        player.pause()
+        routeObserver.stop()
         Task {
-            await player.waitForTransition()
+            await player.suspend()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -128,6 +134,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func sleep() {
-        if Player.shared.requested { Player.shared.pause() }
+        Task { await Player.shared.suspend() }
+    }
+
+    @objc private func wake() {
+        Player.shared.refreshRoute()
+        Player.shared.observeOutput()
     }
 }

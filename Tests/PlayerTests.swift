@@ -6,11 +6,11 @@ private actor TestAudio: AudioBackend {
     private(set) var running: AudioRoute?
     private(set) var attempts = 0
     private var faults = 0
-    private var limited = true
+    private(set) var reductions = [ReductionRequest?]()
 
     func failNext(_ count: Int) { faults = count }
 
-    func start(route: AudioRoute, calibrated: Bool) throws -> MaskingSignal {
+    func start(route: AudioRoute) throws -> MaskingSignal {
         precondition(running == nil && !route.muted && route.input != nil && route.output != nil)
         attempts += 1
         // Synchronous device setup can finish even when canceled.
@@ -21,15 +21,14 @@ private actor TestAudio: AudioBackend {
         }
         starts += 1
         running = route
-        limited = calibrated
         return try MaskingSignal()
     }
 
-    private(set) var applied: SoundLimit?
-    func apply(_ limit: SoundLimit) {
-        precondition(running != nil)
-        precondition(limit.enabled == limited)
-        applied = limit
+    func play() { precondition(running != nil) }
+
+    func reduceLoudAudio(_ request: ReductionRequest?) -> ReductionStatus {
+        reductions.append(request)
+        return request == nil ? .off : .active(level: 68, reduction: 2)
     }
 
     func stop() {
@@ -61,36 +60,45 @@ struct PlayerTests {
             defaults: defaults, audio: audio, currentRoute: { selected },
             authorization: { permission }
         )
-        precondition(player.needsSetup && player.preferences.limit == SoundLimit())
+        func waitForRequest(_ expected: ReductionRequest?) async throws {
+            for _ in 0..<200 {
+                if let last = await audio.reductions.last, last == expected { return }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            preconditionFailure("Incorrect reduction state")
+        }
+        precondition(player.needsSetup && player.needsAudioSetup && player.preferences.loudAudio == LoudAudio())
+        player.observeOutput()
+        try await waitForRequest(nil)
         player.toggle()
         precondition(!player.requested)
+        // System audio access and microphone authorization are independent.
+        player.setReductionEnabled(true)
+        try await waitForRequest(ReductionRequest(output: local, settings: LoudAudio()))
+        precondition(!player.requested && player.needsSetup)
         permission = .authorized
         player.toggle()
         await player.waitForTransition()
         precondition(player.phase == .playing && player.route == a)
-        player.preferences.limit.decibels = 45
-        await player.waitForTransition()
-        let applied = await audio.applied
-        precondition(applied?.decibels == 45)
+        player.preferences.loudAudio.decibels = 71
+        player.preferences.loudAudio.references[local.uid] = 108
+        try await waitForRequest(ReductionRequest(output: local, settings: player.preferences.loudAudio))
         precondition(Preferences(defaults: defaults) == player.preferences)
         player.refreshRoute()
+        player.setReductionEnabled(false)
+        try await waitForRequest(nil)
+        player.setReductionEnabled(true)
+        try await waitForRequest(ReductionRequest(output: local, settings: player.preferences.loudAudio))
         let started = await audio.starts
-        precondition(started == 1)
-        player.preferences.limit.enabled = false
-        await player.waitForTransition()
-        let off = await audio.applied
-        precondition(off?.enabled == false && player.phase == .playing)
-        player.preferences.limit.enabled = true
-        await player.waitForTransition()
-        let backOn = await audio.applied
-        precondition(backOn?.enabled == true && backOn?.decibels == 45)
+        precondition(started == 1 && player.phase == .playing)
 
         selected = b
         player.refreshRoute()
         await player.waitForTransition()
         let actual = await audio.running
-        let restored = await audio.applied
-        precondition(restored == player.preferences.limit)
+        let restored = ReductionRequest(output: headset, settings: player.preferences.loudAudio)
+        try await waitForRequest(restored)
+        precondition(restored.reference == LoudAudio.assumedReference && restored.target == 71)
         precondition(player.phase == .playing && actual == b && player.message == nil)
         selected.muted = true
         player.refreshRoute()
@@ -162,11 +170,22 @@ struct PlayerTests {
         player.toggle()
         await player.waitForTransition()
         precondition(player.message != nil && player.phase == .idle && !player.requested)
-        defaults.set(110, forKey: "targetSPL")
-        precondition(Preferences(defaults: defaults).limit.decibels == SoundLimit.standard)
+        player.preferences.loudAudio.decibels = 65
+        try await waitForRequest(ReductionRequest(output: local, settings: player.preferences.loudAudio))
+        precondition(!player.requested)
+        await player.suspend()
+        try await waitForRequest(nil)
+        defaults.set(110, forKey: "reductionDBA")
+        precondition(Preferences(defaults: defaults).loudAudio.decibels == LoudAudio.standard)
+        defaults.removeObject(forKey: "reduceLoudAudio")
+        defaults.set(55, forKey: "targetSPL")
+        defaults.set(true, forKey: "limitEnabled")
+        precondition(!Preferences(defaults: defaults).choseSystemAudio)
+        defaults.set(false, forKey: "limitEnabled")
+        precondition(!Preferences(defaults: defaults).loudAudio.enabled)
         let starts = await audio.starts
         let stops = await audio.stops
         precondition(stops == starts)
-        print("PASS: permission, route races, mute, reconnect, device loss, pause, revocation and retry bounds")
+        print("PASS: independent reduction, output references, opt-in, permission, route races, mute, reconnect, device loss, pause, revocation and retry bounds")
     }
 }
