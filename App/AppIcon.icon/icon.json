@@ -1,17 +1,24 @@
 {
-  "fill": { "automatic-gradient": "extended-srgb:0.085,0.16,0.43,1.0" },
+  "fill-specializations": [
+    { "value": { "solid": "extended-srgb:1.0,1.0,1.0,1.0" } },
+    { "appearance": "dark", "value": { "solid": "extended-srgb:0.0,0.0,0.0,1.0" } }
+  ],
   "groups": [
     {
-      "name": "Undertone",
-      "layers": [{ "name": "Violet", "image-name": "Undertone.svg", "glass": true }],
-      "shadow": { "kind": "layer-color", "opacity": 0.6 },
-      "translucency": { "enabled": true, "value": 0.35 }
-    },
-    {
-      "name": "Overtone",
-      "layers": [{ "name": "Lagoon", "image-name": "Overtone.svg", "glass": true }],
-      "shadow": { "kind": "layer-color", "opacity": 0.5 },
-      "translucency": { "enabled": true, "value": 0.36 }
+      "name": "Waveform",
+      "layers": [
+        {
+          "name": "Program Control",
+          "image-name": "Program-Control.svg",
+          "position": { "scale": 0.77283, "translation-in-points": [0, 0] },
+          "glass": false,
+          "fill-specializations": [
+            { "appearance": "tinted", "value": { "solid": "extended-srgb:1.0,1.0,1.0,1.0" } }
+          ]
+        }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0 },
+      "translucency": { "enabled": false, "value": 0 }
     }
   ],
   "supported-platforms": { "squares": ["macOS"] }
