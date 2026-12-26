@@ -1,17 +1,17 @@
 # <img src="Branding/Logos/Logo.svg" width="44" alt=""> Double Active
 
-Double Active is a native macOS 26+ app. Its adaptive masker listens for sustained sounds and slowly reshapes 16 bands of stereo noise. **Reduce Loud Audio** works independently on playback from apps using your selected output, including while the masker is paused.
+Double Active lives in the menu bar on macOS 26 and later. It has no Dock icon. Its adaptive masker listens for sustained sounds and slowly reshapes 16 bands of stereo noise. **Reduce Loud Audio** works independently on playback from apps using your selected output, including while the masker is paused.
 
 <img src="Docs/Player.png" width="484" alt="Double Active playing on AirPods Max. The turquoise ambient trace and violet masking mix share a fixed frequency scale.">
 
 ## Install and play
 
 1. Quit the previous version if you’re upgrading. Open the disk image, drag **Double Active** to **Applications**, eject the disk image and launch the app.
-2. Choose **Allow Microphone Access**. Double Active uses the microphone while masking is playing.
+2. Click the Double Active wave in the menu bar and choose **Allow Microphone Access**. Double Active uses the microphone while masking is playing.
 3. Choose **Allow System Audio** to enable Reduce Loud Audio. You can also choose **Continue Without Reduction** and set it up later in **Settings → Sound**.
 4. Choose an output in macOS. Start at a low system volume. Press **Space** or click **Play** to begin masking.
 
-The Mac’s volume keys and Control Center set playback volume. Press **⌘,** for Settings. Closing the player window leaves active audio features running. Quitting Double Active stops both.
+The Mac’s volume keys and Control Center set playback volume. Click the icon again, click outside the player or press **Escape** to dismiss it. Audio keeps running until you pause masking, disable reduction or quit the app.
 
 ### Read the waveform
 
@@ -51,8 +51,9 @@ If system audio verification fails, choose **Open Privacy Settings**, allow Doub
 
 ### Quick access
 
-- In **Settings → General**, set a global play/pause shortcut, show the menu bar control or open the app at login. The shortcut works while Double Active is running and needs no Accessibility or Input Monitoring permission.
-- The upper wave of the menu bar icon dims when masking is paused.
+- Click the wave to open the player beneath it. The upper wave dims when masking is paused.
+- Right-click or Control-click the wave to play or pause, open the player, open Settings or quit Double Active.
+- Click the gear in the player or press **⌘,** for Settings. In **General**, choose a global play/pause shortcut or open the app at login. The shortcut works across apps without Accessibility or Input Monitoring permission.
 - In [Control Center](https://support.apple.com/guide/mac-help/quickly-change-settings-with-control-center-mchlc9d0e1f2/mac), click **Edit Controls** and drag **Double Active** into place. The same action appears in Shortcuts as **Play or Pause Masking**.
 
 ## Build and test
@@ -62,7 +63,7 @@ Use Xcode 26 or newer with the macOS SDK. The project has no third-party depende
 ```sh
 git clone https://github.com/virgileblais/double-active.git
 cd double-active
-make test
+make test-isolated test-waveform
 make dmg
 ```
 
@@ -76,11 +77,13 @@ Every changed app gets a new version and a new build number. `make build` and `m
 | `make debug` | Build for the current Mac with debugging enabled. |
 | `make test-release` | Check version and build increments, retries, duplicate detection and extension metadata in a temporary project. |
 | `make test-branding` | Compare the app and Control Center resources with the [original artwork](Branding), including both menu bar states at 1× and 2×. |
-| `make test` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback transitions and shortcut registration using simulated inputs. |
+| `make test-isolated` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback and versioning without opening windows or registering shortcuts. |
+| `make test` | Run the isolated suite plus a temporary system shortcut registration test. |
+| `make test-menu-bar-ui` | In a dedicated desktop session, exercise the real status button, player and Settings using simulated audio. This test takes keyboard focus. |
 | `make test-waveform` | Check the rendered peaks at 1× and 2×, fades, silence, accessibility marks and simulated tones at all 16 frequencies plus a simultaneous 125 Hz and 4 kHz pair. |
 | `make test-output` | Check device pairing, prepare an unstarted tap and exercise two silent output streams without capturing audio. |
 | `make test-access` | Optional. Prompts for system audio access for Double Active Check. Tests only the muted helper and checks cleanup. |
-| `make smoke` | Launch a fresh release instance, check its window and quit it. Close any existing instance first. |
+| `make smoke` | Launch the release app, verify it has no Dock icon or standalone player window and quit it. Close any existing instance first. |
 | `make gallery` | Render SwiftUI previews with synthetic audio into `.build/`. |
 | `make dmg` | Verify versions, both architectures, signatures, permissions, shortcut metadata and the read-only mounted copy. |
 
@@ -88,7 +91,7 @@ Every changed app gets a new version and a new build number. `make build` and `m
 
 A serial AVFoundation capture delegate converts incoming PCM to floating-point mono at the source rate. Two cascaded bandpass filters measure each supported band from 62.5 Hz to 11.3 kHz. The analyzer uses a median of five 50 ms windows to reject isolated transients, spreads a portion of each band’s energy to its neighbors and smooths the relative shares over four seconds.
 
-The output runs at the current device rate. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The audio renderer uses no locks or heap allocations. The waveform uses the 1.0.0 drawing, with 33 strands per ribbon and 140 steps across the window. Each measured band has a fixed position. A raised cosine spreads its influence smoothly to either side of that position. Identical measurements produce identical frames. When the player is hidden, the second filter bank stops metering the generated mix.
+The output runs at the current device rate. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The audio renderer uses no locks or heap allocations. The waveform uses the 1.0.0 drawing, with 33 strands per ribbon and 140 steps across the player. Each measured band has a fixed position. A raised cosine spreads its influence smoothly to either side of that position. Identical measurements produce identical frames. When the player is hidden, the second filter bank stops metering the generated mix.
 
 The loudness detector follows the loudest channel’s 10 ms A-weighted RMS. The gain is linked across channels with 13 ms of lookahead, a 3 ms attack ramp and a 220 ms release time constant. A broadband RMS guard limits excess sub-bass energy to 20 dB above the weighted budget to reduce modulation during fast gain changes. A separate A-weighted measurement of the processed samples drives the meter.
 
