@@ -26,17 +26,28 @@ void RecurringSounds::observe(const Bands& power) {
     Bands excess{};
     double peak = 0;
     for (int i = 0; i < DABandCount; ++i) {
-        // Near flanks see the spaces between quick taps. Far flanks let a
-        // resonant strike or syllable ring out. Require contrast on both
-        // sides so starting or stopping a steady source cannot count twice.
-        auto flank = [&](int offset) {
-            const int index = 15 + offset;
-            return (ago(index - 1)[i] + ago(index)[i] + ago(index + 1)[i]) / 3;
+        auto mean = [&](int first, int length) {
+            double sum = 0;
+            for (int n = 0; n < length; ++n) sum += ago(first + n)[i];
+            return sum / length;
         };
-        const double before = std::min(flank(3), flank(14));
-        const double after = std::min(flank(-3), flank(-14));
+        double observed, before, after;
+        if (i < 7) {
+            // Up to 500 Hz, ten milliseconds contains too few cycles to
+            // tell ordinary fluctuations in steady noise from a strike.
+            observed = mean(13, 5);
+            before = mean(21, 10);
+            after = mean(0, 10);
+        } else {
+            observed = center[i];
+            // Near flanks see the spaces between quick taps. Far flanks
+            // let a resonant strike or syllable ring out.
+            before = std::min(mean(17, 3), mean(28, 3));
+            after = std::min(mean(11, 3), mean(0, 3));
+        }
+        // Require contrast on both sides to exclude sustained on/off edges.
         const double background = std::max({before, after, noiseFloor});
-        excess[i] = std::max(0.0, center[i] - contrast * background);
+        excess[i] = std::max(0.0, observed - contrast * background);
         peak += excess[i];
     }
 

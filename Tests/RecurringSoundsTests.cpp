@@ -68,17 +68,22 @@ void isolated() {
 void fastAndRinging() {
     // Both inputs average to the same power in every steady-path window.
     // Only one has a series of distinct taps separated by quiet slices.
-    audio::RecurringSounds train, sustained, ringing;
+    audio::RecurringSounds train, sustained, ringing, bass;
     for (int n = 0; n < 200; ++n) {
         train.observe(n % 5 == 0 ? tone(12) : Bands{});
         sustained.observe(tone(12, 0.003 / 5));
+        // The same sub-window variation in a narrow bass band is
+        // unreliable. Each 10 ms slice contains just over one cycle.
+        bass.observe(n % 5 == 0 ? tone(2) : tone(2, 0.0002));
         // A slower resonance does not return to baseline between hits.
         ringing.observe(tone(10, 0.003 * std::exp(-(n % 58) / 6.0)));
     }
-    Bands taps{}, constant{}, rings{};
+    Bands taps{}, constant{}, rings{}, low{};
     train.blend(taps);
     sustained.blend(constant);
     ringing.blend(rings);
+    bass.blend(low);
+    assert(low == Bands{});
     assert(taps[12] > 0.25 && constant == Bands{});
     assert(rings[10] > 0.1);
 }
