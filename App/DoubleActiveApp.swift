@@ -16,7 +16,6 @@ struct DoubleActiveApp: App {
     }
 
     var body: some Scene {
-        @Bindable var player = player
         Window("Double Active", id: "main") {
             MainView(player: player)
                 .containerBackground(.thinMaterial, for: .window)
@@ -34,7 +33,7 @@ struct DoubleActiveApp: App {
             }
         }
 
-        MenuBarExtra(isInserted: $player.preferences.menuBar) {
+        MenuBarExtra {
             QuickMenu(player: player)
         } label: {
             Image(nsImage: statusIcon)

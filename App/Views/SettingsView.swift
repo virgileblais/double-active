@@ -40,7 +40,6 @@ struct GeneralSettings: View {
                 if let loginIssue {
                     Text(loginIssue).foregroundStyle(.orange)
                 }
-                Toggle("Show in menu bar", isOn: $player.preferences.menuBar)
             } footer: {
                 Text("Double Active opens paused. Your microphone stays off until you press Play.")
             }
