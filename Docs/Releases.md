@@ -4,6 +4,7 @@ Each row identifies one release. The version and build apply to both the app and
 
 | Version | Build | Source revision | Change |
 | --- | ---: | --- | --- |
+| 1.3 | 16 | `d103769576f3` | Faster menu bar launch and first playback on Bluetooth headsets |
 | 1.2 | 15 | `e3cae5ce6d37` | Corrected release number for the Masking switch and Quit update. Supersedes 1.1.11 (14). |
 | 1.1.11 | 14 | `e3cae5ce6d37` | Masking switch and shorter Quit command in the menu bar |
 | 1.1.10 | 13 | `fc2b2ecf6981` | 328 × 492 pt portrait panel for setup and playback |
