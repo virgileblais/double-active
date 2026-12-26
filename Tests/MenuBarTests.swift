@@ -78,7 +78,7 @@ private final class InteractionCheck: NSObject, NSApplicationDelegate {
 
         click(right: true)
         await expect("Menu unavailable during setup") { menu != nil }
-        precondition(menu?.item(withTitle: "Play Masking") == nil && !popover.isShown)
+        precondition(menu?.item(withTitle: "Masking") == nil && !popover.isShown)
         click()
         await expect("Left click did not open setup") { opens == 1 && popover.contentSize == PlayerSize.panel }
         let setup = panelFrame()
@@ -94,7 +94,7 @@ private final class InteractionCheck: NSObject, NSApplicationDelegate {
         click(control: true)
         await expect("Control-click did not open the menu") { menu != nil }
         precondition(!popover.isShown && menu?.items.filter({ !$0.isSeparatorItem }).map(\.title) ==
-            ["Play Masking", "Open Double Active", "Settings…", "Quit Double Active"])
+            ["Masking", "Open Double Active", "Settings…", "Quit"])
 
         click()
         await expect("Left click after the menu did not reopen") { opens == 2 }
@@ -114,7 +114,7 @@ private final class InteractionCheck: NSObject, NSApplicationDelegate {
 
         click(right: true)
         await expect("Right click failed while playing") { menu != nil }
-        choose("Pause Masking")
+        choose("Masking")
         await expect("Pause did not update the hidden player") {
             player.phase == .idle && button.image?.tiffRepresentation == paused && !popover.isShown
         }

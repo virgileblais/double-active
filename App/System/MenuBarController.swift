@@ -100,7 +100,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         button.highlight(popover.isShown && dismissal == .idle)
     }
 
-    private func quickMenu() -> NSMenu {
+    func quickMenu() -> NSMenu {
         let menu = NSMenu(title: "Double Active")
         @discardableResult
         func add(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -109,15 +109,19 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             return entry
         }
         if !player.needsSetup {
-            let active = player.requested
-            let toggle = add(active ? "Pause Masking" : "Play Masking", #selector(togglePlayback))
-            toggle.image = NSImage(systemSymbolName: active ? "pause.fill" : "play.fill", accessibilityDescription: nil)
+            // Keep the menu action for keyboard selection. Hosting the toggle in
+            // its own view preserves the switch style during menu tracking.
+            let item = add(MaskingMenuSwitch.title, #selector(togglePlayback))
+            let row = NSHostingView(rootView: MaskingMenuSwitch(player: player))
+            row.autoresizingMask = [.width]
+            row.setFrameSize(row.fittingSize)
+            item.view = row
             menu.addItem(.separator())
         }
         add("Open Double Active", #selector(showPlayer))
         add("Settings…", #selector(showSettings), key: ",")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Double Active", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return menu
     }
 
@@ -129,5 +133,31 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover.close()
         NSApp.activate()
         settingsRequested = true
+    }
+}
+
+private struct MaskingMenuSwitch: View {
+    static let title = String(localized: "Masking")
+    let player: Player
+
+    private var isOn: Binding<Bool> {
+        Binding(
+            get: { player.requested },
+            set: { if $0 != player.requested { player.toggle() } }
+        )
+    }
+
+    var body: some View {
+        Toggle(isOn: isOn) {
+            Text(Self.title)
+                .font(.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .disabled(player.needsSetup)
+        .padding(.horizontal, 14)
+        .frame(minWidth: 184, minHeight: 32)
     }
 }
