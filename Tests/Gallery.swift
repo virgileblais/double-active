@@ -59,15 +59,18 @@ struct Gallery {
         let device = AudioEndpoint(id: 1, uid: "demo", name: "AirPods Max", transport: kAudioDeviceTransportTypeBluetooth)
         let route = AudioRoute(output: device, input: device)
         let player = Player(defaults: defaults, currentRoute: { route }, authorization: { .notDetermined })
+        await player.refreshDevices()
         // An initial AppKit window loads the system glass materials for
         // ImageRenderer, which otherwise omits every glass control.
         try render("General", GeneralSettings(player: player).frame(width: 470, height: 440), dark: false)
         try setup("Setup", player)
         try setup("SetupLight", player, dark: false)
         let denied = Player(defaults: defaults, currentRoute: { route }, authorization: { .denied })
+        await denied.refreshDevices()
         try setup("Denied", denied)
         try setup("DeniedLight", denied, dark: false)
         let ready = Player(defaults: defaults, audio: PreviewAudio(), currentRoute: { route }, authorization: { .authorized })
+        await ready.refreshDevices()
         try setup("AudioSetup", ready)
         ready.setReductionEnabled(true)
         ready.observeOutput()
@@ -102,6 +105,7 @@ struct Gallery {
             defaults: defaults, audio: PreviewAudio(permitted: false),
             currentRoute: { route }, authorization: { .authorized }
         )
+        await unavailable.refreshDevices()
         unavailable.observeOutput()
         unavailable.beginAudioSetup()
         for _ in 0..<50 where unavailable.reduction != .unavailable {
@@ -110,9 +114,11 @@ struct Gallery {
         precondition(unavailable.reduction == .unavailable)
         try setup("AudioDenied", unavailable)
         try render("SoundDenied", SoundSettings(player: unavailable).frame(width: 470, height: 440), dark: false)
-        try setup("Restricted", Player(
+        let restricted = Player(
             defaults: defaults, currentRoute: { route }, authorization: { .restricted }
-        ))
+        )
+        await restricted.refreshPermission()
+        try setup("Restricted", restricted)
     }
 
     @MainActor

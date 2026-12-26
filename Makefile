@@ -4,7 +4,7 @@ test: test-isolated .build/ShortcutTests
 	.build/ShortcutTests
 
 # No visible windows, global shortcut registration, microphone or output device access.
-test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/QuickMenuTests
+test-isolated: test-release test-startup .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/QuickMenuTests
 	.build/OutputMixTests
 	.build/LoudnessTests
 	.build/WaveformTests
@@ -16,6 +16,11 @@ test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/Wa
 
 test-release:
 	xcrun python3 -B Tests/ReleaseTests.py
+
+.PHONY: test-startup
+test-startup: .build/StartupTests .build/StreamStartupTests
+	.build/StartupTests
+	.build/StreamStartupTests
 
 .build/LoudnessTests: Tests/LoudnessTests.cpp DSP/Loudness.cpp DSP/Loudness.hpp
 	mkdir -p .build
@@ -55,6 +60,9 @@ DSP_OBJECTS = .build/Masker.o .build/Loudness.o .build/OutputMix.o
 .build/EngineTests: Tests/EngineTests.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
+.build/StreamStartupTests: Tests/StreamStartupTests.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
+	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
+
 .build/PlayerTests: Tests/PlayerTests.swift $(AUDIO_SOURCES) $(wildcard App/Model/*.swift) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
@@ -87,6 +95,9 @@ gallery: .build/Gallery
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
 .build/QuickMenuTests: Tests/QuickMenuTests.swift .build/GalleryAssets.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
+	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
+
+.build/StartupTests: Tests/StartupTests.swift .build/GalleryAssets.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
 .build/ShortcutTests: Tests/ShortcutTests.swift App/System/GlobalShortcut.swift

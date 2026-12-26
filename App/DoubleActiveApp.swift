@@ -13,9 +13,14 @@ struct DoubleActiveApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static let menuBar = MenuBarController(player: .shared)
     private let routeObserver = RouteObserver()
+    private var registration: Task<Void, Never>?
+    private var resume: Task<Void, Never>?
 
     static func toggleFromSystem() async {
         let player = Player.shared
+        if !player.requested && player.needsMicrophoneSetup {
+            await player.refreshPermission()
+        }
         player.toggle()
         await player.waitForTransition()
         if player.needsSetup || player.message != nil { menuBar.showPlayer() }
@@ -23,9 +28,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.menuBar.install()
-        routeObserver.outputChanged = { Player.shared.refreshReduction() }
-        routeObserver.observe { Player.shared.refreshRoute() }
-        Player.shared.observeOutput()
+        let player = Player.shared
+        player.observeOutput()
+        Task { await player.refreshPermission() }
+        registration = Task { [routeObserver] in
+            await routeObserver.observe(outputChanged: { player.refreshReduction() }) {
+                await player.refreshRoute(invalidate: true)
+            }
+            guard !Task.isCancelled else { return }
+            // Read after subscribing so no device switch is missed.
+            await player.refreshRoute(invalidate: true)
+        }
         GlobalShortcut.shared.install { Task { await AppDelegate.toggleFromSystem() } }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil
@@ -41,32 +54,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        Player.shared.refreshPermission()
-        Player.shared.refreshRoute()
+        Task { await Player.shared.refreshPermission() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let player = Player.shared
-        routeObserver.stop()
-        Task {
+        registration?.cancel()
+        resume?.cancel()
+        Task { [routeObserver] in
+            async let stopped: Void = routeObserver.stop()
             await player.suspend()
+            await stopped
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        routeObserver.stop()
-    }
-
     @objc private func sleep() {
+        resume?.cancel()
         Task { await Player.shared.suspend() }
     }
 
     @objc private func wake() {
-        Player.shared.refreshRoute()
-        Player.shared.observeOutput()
+        resume?.cancel()
+        resume = Task {
+            await Player.shared.refreshRoute(invalidate: true)
+            guard !Task.isCancelled else { return }
+            Player.shared.observeOutput()
+        }
     }
 }

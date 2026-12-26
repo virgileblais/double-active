@@ -14,12 +14,19 @@ actor SystemOutput {
     private var lastCallback: UInt64 = 0
     private var lastProgress = ContinuousClock.now
 
-    func attach(_ signal: MaskingSignal, to endpoint: AudioEndpoint) throws {
+    func attach(_ signal: MaskingSignal, to endpoint: AudioEndpoint, reopening: Bool = false) throws {
+        try Task.checkCancellation()
         let format = try OutputFormat(endpoint)
-        if path?.format != format || path?.invalid == true {
+        // A working reduction path belongs to the whole system. A slow
+        // first masking callback alone must never tear it down.
+        let stalled = reopening && path?.mode == .direct && signal.outputFrames == 0
+        if path?.format != format || path?.invalid == true || stalled {
             closePath()
             let direct = try OutputPath(format: format, mode: .direct)
             try direct.start()
+            if endpoint.bluetooth, try OutputFormat(endpoint) != format {
+                throw AudioError.routeChanged
+            }
             install(direct)
         }
         self.signal = signal

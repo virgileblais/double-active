@@ -117,9 +117,10 @@ enum OutputVolume {
     }
 }
 
-@MainActor
-final class RouteObserver {
-    var outputChanged: (() -> Void)?
+// Registration, stream configuration and mute checks can all block in HAL.
+// Keep listener lifetime and hardware reads serialized away from AppKit.
+actor RouteObserver {
+    private let queue = DispatchQueue(label: "Double Active.routes", qos: .userInitiated)
     private var listener: AudioObjectPropertyListenerBlock?
     private var outputID: AudioDeviceID?
     private var watched: [AudioObjectPropertyAddress] = []
@@ -131,39 +132,46 @@ final class RouteObserver {
         PropertyAddress(kAudioHardwarePropertyDevices),
     ]
 
-    func observe(_ onChange: @escaping @MainActor () -> Void) {
+    func observe(
+        outputChanged: @escaping @MainActor @Sendable () -> Void = {},
+        _ onChange: @escaping @MainActor @Sendable () async -> Void
+    ) {
         stop()
-        let callback: AudioObjectPropertyListenerBlock = { [weak self] count, keys in
+        guard !Task.isCancelled else { return }
+        let callback: AudioObjectPropertyListenerBlock = { @Sendable [weak self] count, keys in
             let volumeOnly = UnsafeBufferPointer(start: keys, count: Int(count)).allSatisfy {
                 OutputVolume.selectors.contains($0.mSelector)
             }
-            Task { @MainActor in
-                guard let self, self.listener != nil else { return }
-                // Don't re-enumerate microphones while a user changes volume.
-                if volumeOnly, let id = self.outputID {
-                    self.outputChanged?()
-                    let silent = OutputVolume.isSilent(id)
-                    guard self.silent != silent else { return }
-                    self.silent = silent
-                } else {
-                    self.watchVolume(try? AudioHardwareSystem.shared.defaultOutputDevice?.id)
-                    if count > 0 && self.outputID != nil { self.outputChanged?() }
-                }
-                onChange()
+            Task {
+                guard let changes = await self?.changes(volumeOnly: volumeOnly) else { return }
+                if changes.output { await outputChanged() }
+                if changes.route { await onChange() }
             }
         }
         listener = callback
         for var address in addresses {
-            AudioObjectAddPropertyListenerBlock(system, &address, .main, callback)
+            AudioObjectAddPropertyListenerBlock(system, &address, queue, callback)
         }
         watchVolume(try? AudioHardwareSystem.shared.defaultOutputDevice?.id)
+    }
+
+    private func changes(volumeOnly: Bool) -> (output: Bool, route: Bool)? {
+        guard listener != nil else { return nil }
+        // Don't re-enumerate microphones while a user changes volume.
+        if volumeOnly, let outputID {
+            let wasSilent = silent
+            silent = OutputVolume.isSilent(outputID)
+            return (true, silent != wasSilent)
+        }
+        watchVolume(try? AudioHardwareSystem.shared.defaultOutputDevice?.id)
+        return (outputID != nil, true)
     }
 
     private func watchVolume(_ id: AudioDeviceID?) {
         guard let listener, outputID != id else { return }
         if let outputID {
             for var address in watched {
-                AudioObjectRemovePropertyListenerBlock(outputID, &address, .main, listener)
+                AudioObjectRemovePropertyListenerBlock(outputID, &address, queue, listener)
             }
         }
         watched = []
@@ -181,7 +189,7 @@ final class RouteObserver {
         }
         for var address in properties {
             if AudioObjectHasProperty(id, &address),
-               AudioObjectAddPropertyListenerBlock(id, &address, .main, listener) == noErr {
+               AudioObjectAddPropertyListenerBlock(id, &address, queue, listener) == noErr {
                 watched.append(address)
             }
         }
@@ -192,7 +200,7 @@ final class RouteObserver {
         guard let listener else { return }
         watchVolume(nil)
         for var address in addresses {
-            AudioObjectRemovePropertyListenerBlock(system, &address, .main, listener)
+            AudioObjectRemovePropertyListenerBlock(system, &address, queue, listener)
         }
         self.listener = nil
     }

@@ -4,7 +4,12 @@ import SwiftUI
 final class MenuBarController: NSObject, NSPopoverDelegate {
     let player: Player
     private(set) var item: NSStatusItem?
-    let popover = NSPopover()
+    @ObservationIgnored private(set) lazy var popover: NSPopover = {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.delegate = self
+        return popover
+    }()
     var settingsRequested = false
 
     // A transient popover starts closing on mouse-down, but isShown stays
@@ -30,8 +35,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             button.setAccessibilityHelp("Click for the player. Control-click for quick actions.")
         }
         updateIcon()
-        popover.behavior = .transient
-        popover.delegate = self
     }
 
     func updateIcon() {
@@ -59,8 +62,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             return
         }
         guard let button = item?.button, !popover.isShown else { return }
-        player.refreshPermission()
-        player.refreshRoute()
+        Task { await player.refreshPermission() }
         let panel = PlayerPanel(player: player, playback: PlayerView(player: player)) { [weak self] in
             self?.showSettings()
         }
@@ -92,7 +94,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func showMenu() {
         guard let button = item?.button else { return }
         popover.close()
-        player.refreshPermission()
+        Task { await player.refreshPermission() }
         let menu = quickMenu()
         let bottom = button.isFlipped ? button.bounds.maxY : button.bounds.minY
         button.highlight(true)

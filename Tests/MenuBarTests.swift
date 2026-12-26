@@ -61,6 +61,7 @@ private final class InteractionCheck: NSObject, NSApplicationDelegate {
     }
 
     private func exercise() async {
+        await bar.player.refreshDevices()
         await expect("Status item missing") {
             // AppKit initially registers a zero-height window, then places it in the menu bar.
             guard let button = bar.item?.button, let window = button.window, let screen = window.screen else { return false }
