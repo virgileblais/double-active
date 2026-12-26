@@ -81,15 +81,45 @@ struct AnalysisBand {
     double history[5]{};
     double share = 0;
 
-    double medianPower(int slot, int frames) {
+    struct Estimate {
+        double steady;
+        double changing;
+    };
+
+    Estimate measure(int slot, int frames) {
         history[slot] = sum / frames;
         sum = 0;
         double sorted[5];
         std::copy_n(history, 5, sorted);
         std::sort(sorted, sorted + 5);
-        return sorted[2];
+        // A syllable can span several measurements and flow straight into
+        // the next one. Measure how far the median rose above a local lull.
+        // A single short impulse cannot raise the median by itself.
+        const double valley = std::max(audio::powerFloor, sorted[0]);
+        return {sorted[2], std::max(0.0, sorted[2] - 5 * valley)};
     }
 };
+
+// Concentrate on moving groups of bands without following individual
+// syllables. A fourth root keeps weaker components represented alongside
+// strong vowels. The same coverage curve shapes the broadband reserve.
+void blendChanges(const audio::RecurringSounds::Bands& changes,
+                  audio::RecurringSounds::Bands& weights) {
+    double total = 0, squared = 0;
+    for (double change : changes) {
+        total += change;
+        squared += change * change;
+    }
+    if (squared == 0) return;
+    // Effective number of equally strong bands. A tone and its nearest
+    // neighbor alone get no extra share. Four or more get full weight.
+    const double breadth = total * total / squared;
+    const double confidence = std::clamp((breadth - 2) / 2, 0.0, 1.0);
+    const double fraction = 0.9 * confidence * total / (total + 0.08);
+    for (int i = 0; i < count; ++i) {
+        weights[i] += fraction * (changes[i] / total - weights[i]);
+    }
+}
 
 struct PlaybackBand {
     BandMeter left, right;
@@ -187,14 +217,15 @@ struct DAMasker {
     }
 
     void analyzeWindow() {
-        audio::RecurringSounds::Bands weights;
+        audio::RecurringSounds::Bands weights, changes;
         double total = 0;
         for (int i = 0; i < count; i++) {
             auto &band = input[i];
             band.displayed += (band.sum / collected - band.displayed) * 0.22;
             ambientPower[i].store(float(band.displayed), relaxed);
-            const double power = band.medianPower(historySlot, collected);
-            weights[i] = std::pow(std::max(0.0, power - 6.3e-8), 0.64);
+            const auto estimate = band.measure(historySlot, collected);
+            weights[i] = std::pow(std::max(0.0, estimate.steady - audio::powerFloor), 0.64);
+            changes[i] = coverage[i] * std::sqrt(std::sqrt(estimate.changing));
             total += weights[i];
         }
         collected = 0;
@@ -202,6 +233,7 @@ struct DAMasker {
         // The extra denominator gradually returns to the bed in quiet.
         for (double& weight : weights) weight /= total + 0.0004;
         recurring.blend(weights);
+        blendChanges(changes, weights);
         // Smooth normalized shares, not raw power. A loud sound has bounded
         // influence and can't drown out the next several seconds of input.
         const double step = -std::expm1(-windowFrames / (audio::spectrumSeconds * inputRate));

@@ -8,7 +8,6 @@ namespace {
 
 // Use the same floor and compression as the sustained spectrum. Require
 // a local rise of roughly 9 dB on both flanks to isolate a brief impact.
-constexpr double noiseFloor = 6.3e-8;
 constexpr double contrast = 8;
 constexpr double minimumOverlap = 0.55;
 constexpr double maxFraction = 0.72;
@@ -46,7 +45,7 @@ void RecurringSounds::observe(const Bands& power) {
             after = std::min(mean(11, 3), mean(0, 3));
         }
         // Require contrast on both sides to exclude sustained on/off edges.
-        const double background = std::max({before, after, noiseFloor});
+        const double background = std::max({before, after, powerFloor});
         excess[i] = std::max(0.0, observed - contrast * background);
         peak += excess[i];
     }

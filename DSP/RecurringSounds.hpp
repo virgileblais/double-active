@@ -6,6 +6,8 @@
 
 namespace audio {
 
+inline constexpr double powerFloor = 6.3e-8;
+
 // The two smoothing stages also determine how long a burst must contribute
 // to the target to make its way through to the output.
 inline constexpr double spectrumSeconds = 4;
