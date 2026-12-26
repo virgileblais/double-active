@@ -4,6 +4,7 @@ Each row identifies one app revision. The version and build apply to both the ap
 
 | Version | Build | Source revision | Change |
 | --- | ---: | --- | --- |
+| 1.1.8 | 11 | `1467d7f1d545` | Light and dark app icons, color and high-contrast logos, menu bar icons and Control Center symbol |
 | 1.1.7 | 10 | `157e76aff08c` | Original waveform driven by measured frequency bands |
 | 1.1.6 | 9 | `5026103739b3` | Menu bar icon |
 | 1.1.5 | 8 | `93ad3735992d` | App icon |
