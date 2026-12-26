@@ -42,7 +42,7 @@ struct WaveformRenderingTests {
     @MainActor
     static func capture(_ frame: WaveformFrame, scale: Int = 2, marks: Bool = false) -> Trace {
         let view = Waveform(frame: frame, differentiate: marks)
-            .frame(width: 484, height: Waveform.height)
+            .frame(width: PlayerSize.width, height: Waveform.height)
             .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(scale)
@@ -85,7 +85,7 @@ struct WaveformRenderingTests {
     @MainActor
     private static func checkPlayer() async throws {
         let signal = try MaskingSignal()
-        let view = LiveWaveform(signal: signal).frame(width: 484, height: Waveform.height)
+        let view = LiveWaveform(signal: signal).frame(width: PlayerSize.width, height: Waveform.height)
         let host = NSHostingView(rootView: view.environment(\.scenePhase, .active))
         let window = NSWindow(
             contentRect: CGRect(origin: .zero, size: host.fittingSize),

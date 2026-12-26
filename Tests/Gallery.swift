@@ -79,6 +79,11 @@ struct Gallery {
         try renderPlayer("Playing", player: ready, snapshot: snapshot)
         try renderPlayer("PlayingLight", player: ready, snapshot: snapshot, dark: false)
         try renderPlayer("Contrast", player: ready, snapshot: snapshot, selection: 7)
+        // Exercise the widest frequency and percentage labels above a full-height peak.
+        var highest = [Double](repeating: 0, count: FrequencyRibbon.count)
+        highest[highest.count - 1] = 1
+        let edge = SpectrumSnapshot(ambient: highest, masking: highest)
+        try renderPlayer("EdgeReadout", player: ready, snapshot: edge, selection: highest.count - 1, dark: false)
         for step in 1...3 {
             try renderPlayer("Transition\(step)", player: ready, snapshot: snapshot, progress: Double(step) / 4)
         }
@@ -141,6 +146,8 @@ struct Gallery {
         let renderer = ImageRenderer(content: view.environment(\.colorScheme, dark ? .dark : .light))
         renderer.scale = 2
         let bitmap = NSBitmapImageRep(cgImage: renderer.cgImage!)
+        precondition(bitmap.pixelsWide * 3 == bitmap.pixelsHigh * 2, "\(name) is not a 2:3 panel")
+        precondition(CGFloat(bitmap.pixelsWide) == PlayerSize.width * renderer.scale, "\(name) changed panel width")
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: ".build/\(name).png"))
         print("Rendered \(name) at 2×")
     }

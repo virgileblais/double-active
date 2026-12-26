@@ -26,7 +26,7 @@ test-release:
 
 SWIFT_FLAGS = -swift-version 6 -target $(shell uname -m)-apple-macosx26.0 -module-cache-path .build/SwiftCache
 AUDIO_SOURCES = $(wildcard App/Audio/*.swift)
-WAVEFORM_SOURCES = $(wildcard App/Views/*Waveform*.swift)
+WAVEFORM_SOURCES = $(wildcard App/Views/*Waveform*.swift) App/Views/PlayerSize.swift
 DSP_OBJECTS = .build/Masker.o .build/Loudness.o .build/OutputMix.o
 
 .build/OutputMixTests: Tests/OutputMixTests.cpp $(DSP_OBJECTS)
@@ -95,9 +95,9 @@ APP = .build/Xcode/Build/Products/Release/Double Active.app
 smoke: build .build/LaunchTests
 	.build/LaunchTests "$(APP)"
 
-.build/LaunchTests: Tests/LaunchTests.swift
+.build/LaunchTests: Tests/LaunchTests.swift App/Views/PlayerSize.swift
 	mkdir -p .build
-	xcrun swiftc $(SWIFT_FLAGS) -parse-as-library $< -o $@
+	xcrun swiftc $(SWIFT_FLAGS) -parse-as-library $^ -o $@
 
 .PHONY: test-output
 test-output: .build/OutputTests

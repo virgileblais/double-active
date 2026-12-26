@@ -93,17 +93,17 @@ struct WaveformReadout: View {
     let differentiate: Bool
 
     var body: some View {
-        HStack(spacing: 15) {
+        HStack(spacing: 12) {
             Text(frequency(selection)).fontWeight(.semibold).frame(width: 66)
             key("Ambient", "circle.fill", .cyan, snapshot.ambient[selection])
             key("Mix", differentiate ? "square.fill" : "circle.fill", .purple, snapshot.masking[selection])
         }
         .font(.callout.monospacedDigit())
         .lineLimit(1)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .glassEffect(.regular, in: .capsule)
-        .offset(y: -12)
+        .offset(y: -36)
         .accessibilityHidden(true)
     }
 

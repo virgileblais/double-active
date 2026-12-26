@@ -13,12 +13,13 @@ struct SetupView: View {
                 .frame(width: blocked ? 124 : 156, height: 124)
                 .accessibilityHidden(true)
             Text(blocked ? "Microphone access is off" : "Mask the noise around you")
-                .font(.system(size: 26, weight: .semibold, design: .rounded))
+                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .frame(maxWidth: 230)
             Text(explanation)
                 .foregroundStyle(.secondary)
-                .frame(width: 345)
                 .lineSpacing(3)
                 .font(.system(size: 14))
+                .frame(maxWidth: 252)
             if player.permission != .restricted {
                 Button {
                     if blocked {
@@ -38,6 +39,7 @@ struct SetupView: View {
                 .padding(.top, 12)
             }
         }
+        .padding(.horizontal, 24)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -65,13 +67,11 @@ struct SystemAudioSetup: View {
                 .frame(height: 82)
                 .accessibilityHidden(true)
             Text("Reduce Loud Audio")
-                .font(.system(size: 26, weight: .semibold, design: .rounded))
+                .font(.system(size: 24, weight: .semibold, design: .rounded))
             if player.reduction == .unavailable {
                 Text("Double Active couldn’t verify system audio access. Your Mac is playing audio without reduction.")
-                    .frame(width: 340)
                 Text("In Screen & System Audio Recording, allow Double Active under System Audio Recording Only. Then click Retry.")
                     .foregroundStyle(.secondary)
-                    .frame(width: 350)
                 HStack {
                     Button("Open Privacy Settings…") { PermissionGuide.shared.show(for: player, systemAudio: true) }
                         .buttonStyle(.glass)
@@ -82,10 +82,8 @@ struct SystemAudioSetup: View {
                 .controlSize(.large)
             } else {
                 Text("Allow system audio access to reduce loud passages from apps, even when masking is paused. Audio stays on this Mac.")
-                    .frame(width: 350)
                 Text("The limit starts at an estimated \(player.preferences.loudAudio.decibels) dBA. You can adjust it in Sound settings.")
                     .foregroundStyle(.secondary)
-                    .frame(width: 326)
                 if player.reduction == .requestingAccess {
                     HStack {
                         ProgressView().controlSize(.small)
@@ -109,6 +107,7 @@ struct SystemAudioSetup: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
         }
+        .padding(.horizontal, 24)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
     }
