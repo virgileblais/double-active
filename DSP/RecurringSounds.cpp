@@ -13,37 +13,40 @@ constexpr double contrast = 8;
 constexpr double minimumOverlap = 0.55;
 constexpr double maxFraction = 0.36;
 
-double median(double a, double b, double c) {
-    return std::max(std::min(a, b), std::min(std::max(a, b), c));
-}
-
 } // namespace
 
-void RecurringSounds::detect(const Bands& power) {
-    // Compare a short peak with the background on BOTH sides. A fan starting
-    // or stopping has energy on one side and belongs to the sustained path.
+void RecurringSounds::observe(const Bands& power) {
+    ++tick;
     history[tick % history.size()] = power;
     auto ago = [&](unsigned windows) -> const Bands& {
         return history[(tick + history.size() - windows) % history.size()];
     };
-    const auto& center = ago(3);
+    const auto& center = ago(15);
     Bands excess{};
     double total = 0, peak = 0;
     for (int i = 0; i < DABandCount; ++i) {
-        const double before = median(ago(6)[i], ago(5)[i], ago(4)[i]);
-        const double after = median(ago(2)[i], ago(1)[i], power[i]);
+        // Near flanks see the spaces between quick taps. Far flanks let a
+        // resonant strike or syllable ring out. Require contrast on both
+        // sides so starting or stopping a steady source cannot count twice.
+        auto flank = [&](int offset) {
+            const int index = 15 + offset;
+            return (ago(index - 1)[i] + ago(index)[i] + ago(index + 1)[i]) / 3;
+        };
+        const double before = std::min(flank(3), flank(14));
+        const double after = std::min(flank(-3), flank(-14));
         const double background = std::max({before, after, noiseFloor});
         total += center[i];
         excess[i] = std::max(0.0, center[i] - contrast * background);
         peak += excess[i];
     }
 
-    // Merge adjacent windows so a single strike cannot confirm itself
-    // simply by straddling a measurement boundary.
+    // Keep the strongest slice in each band. Otherwise a long decay or
+    // a strike straddling two boundaries would accumulate extra evidence.
     if (peak > 0) {
-        for (int i = 0; i < DABandCount; ++i) impact[i] += excess[i];
+        for (int i = 0; i < DABandCount; ++i) impact[i] = std::max(impact[i], excess[i]);
         peakFraction = std::max(peakFraction, peak / total);
-    } else if (peakFraction > 0) {
+        quietSlices = 0;
+    } else if (peakFraction > 0 && ++quietSlices == 2) {
         remember();
         impact = {};
         peakFraction = 0;
@@ -78,7 +81,8 @@ void RecurringSounds::remember() {
         }
         // A first observation is silent. Competing observations evict old
         // candidates before an established sound that still needs coverage.
-        const double value = profile.last ? profile.weight(tick) + 1.0 / (1 + tick - profile.last) : 0;
+        const double value = profile.last ? profile.weight(tick) +
+            1.0 / (1 + double(tick - profile.last) / slicesPerWindow) : 0;
         if (value < least) {
             least = value;
             replace = &profile;
@@ -124,7 +128,7 @@ void RecurringSounds::Profile::reinforce(const Bands& event, double level, doubl
 
     // Two close events are informative immediately. Repeated agreement
     // with a slower cadence builds evidence too, even at very long intervals.
-    const double evidence = match * (2 / std::sqrt(gap) + agreement * keep);
+    const double evidence = match * (2 / std::sqrt(gap / slicesPerWindow) + agreement * keep);
     confidence = 1 - (1 - prior) * std::exp(-evidence);
     // A single long silence cannot be credited as time spent recurring.
     span = keep * (span + match * agreement * std::min(gap, interval));
@@ -139,9 +143,7 @@ void RecurringSounds::Profile::reinforce(const Bands& event, double level, doubl
     last = now;
 }
 
-void RecurringSounds::process(const Bands& power, Bands& shares) {
-    ++tick;
-    detect(power);
+void RecurringSounds::blend(Bands& shares) const {
     Bands recurring{};
     double total = 0;
     for (const auto& profile : profiles) {

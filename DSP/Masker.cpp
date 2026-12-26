@@ -69,7 +69,7 @@ struct BandMeter {
 struct AnalysisBand {
     BandMeter meter;
     double displayed = 0;
-    double sum = 0;
+    double sum = 0, slice = 0;
     // Five 50 ms measurements. A sudden isolated tap or keyboard click
     // shouldn't cause the masker to follow it for the next several seconds.
     double history[5]{};
@@ -106,6 +106,7 @@ struct DAMasker {
     audio::RecurringSounds recurring;
     double inputRate = 0;
     int windowFrames = 0, collected = 0, historySlot = 0;
+    int sliceStart = 0, slices = 0;
 
     // Shared scalars. A partially updated spectrum is harmless: the renderer
     // normalizes each snapshot and slews toward it sample by sample.
@@ -165,13 +166,28 @@ struct DAMasker {
         }
     }
 
+    void analyzeSlice() {
+        audio::RecurringSounds::Bands power;
+        for (int i = 0; i < count; ++i) {
+            auto& band = input[i];
+            power[i] = band.slice / (collected - sliceStart);
+            band.sum += band.slice;
+            band.slice = 0;
+        }
+        recurring.observe(power);
+        sliceStart = collected;
+        if (++slices == audio::RecurringSounds::slicesPerWindow) {
+            slices = sliceStart = 0;
+            analyzeWindow();
+        }
+    }
+
     void analyzeWindow() {
-        audio::RecurringSounds::Bands measured, weights;
+        audio::RecurringSounds::Bands weights;
         double total = 0;
         for (int i = 0; i < count; i++) {
             auto &band = input[i];
-            measured[i] = band.sum / collected;
-            band.displayed += (measured[i] - band.displayed) * 0.22;
+            band.displayed += (band.sum / collected - band.displayed) * 0.22;
             ambientPower[i].store(float(band.displayed), relaxed);
             const double power = band.medianPower(historySlot, collected);
             weights[i] = std::pow(std::max(0.0, power - 6.3e-8), 0.64);
@@ -181,7 +197,7 @@ struct DAMasker {
         historySlot = (historySlot + 1) % 5;
         // The extra denominator gradually returns to the bed in quiet.
         for (double& weight : weights) weight /= total + 0.0004;
-        recurring.process(measured, weights);
+        recurring.blend(weights);
         // Smooth normalized shares, not raw power. A loud sound has bounded
         // influence and can't drown out the next several seconds of input.
         const double step = -std::expm1(-windowFrames / (4 * inputRate));
@@ -265,6 +281,7 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
     if (rate != m->inputRate) {
         m->inputRate = rate;
         m->collected = 0;
+        m->slices = m->sliceStart = 0;
         m->historySlot = 0;
         m->recurring = {};
         m->windowFrames = int(rate * 0.05);
@@ -276,8 +293,10 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
     }
     for (uint32_t n = 0; n < frames; n++) {
         const double x = bounded(samples[size_t(n) * stride], -1, 1, 0);
-        for (auto &band : m->input) band.sum += band.meter.power(x);
-        if (++m->collected == m->windowFrames) m->analyzeWindow();
+        for (auto &band : m->input) band.slice += band.meter.power(x);
+        // Divide the original 50 ms window exactly even at fractional rates.
+        if (++m->collected * audio::RecurringSounds::slicesPerWindow >=
+            (m->slices + 1) * m->windowFrames) m->analyzeSlice();
     }
     m->inputFrames.fetch_add(frames, relaxed);
 }
