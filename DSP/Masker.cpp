@@ -13,6 +13,12 @@ constexpr float frequencies[count] = {
     62.5f, 88.4f, 125, 176.8f, 250, 353.6f, 500, 707.1f,
     1000, 1414, 2000, 2828, 4000, 5657, 8000, 11314
 };
+// Relative power per half octave. Keep the middle of the spectrum covered
+// before an unpredictable first tap or syllable. Roll off both extremes.
+constexpr float coverage[count] = {
+    0.10f, 0.15f, 0.70f, 1.20f, 1.40f, 1.25f, 1.25f, 1.10f,
+    0.95f, 0.80f, 0.65f, 0.55f, 0.40f, 0.25f, 0.10f, 0.05f
+};
 static_assert(std::atomic<bool>::is_always_lock_free);
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
@@ -69,21 +75,53 @@ struct BandMeter {
 struct AnalysisBand {
     BandMeter meter;
     double displayed = 0;
-    double sum = 0;
+    double sum = 0, slice = 0;
     // Five 50 ms measurements. A sudden isolated tap or keyboard click
     // shouldn't cause the masker to follow it for the next several seconds.
     double history[5]{};
     double share = 0;
 
-    double medianPower(int slot, int frames) {
+    struct Estimate {
+        double steady;
+        double changing;
+    };
+
+    Estimate measure(int slot, int frames) {
         history[slot] = sum / frames;
         sum = 0;
         double sorted[5];
         std::copy_n(history, 5, sorted);
         std::sort(sorted, sorted + 5);
-        return sorted[2];
+        // A syllable can span several measurements and flow straight into
+        // the next one. Measure how far the median rose above a local lull.
+        // A single short impulse cannot raise the median by itself.
+        // The multi-band agreement check allows a lower local floor for
+        // soft changing sounds without changing the steady noise estimate.
+        const double valley = std::max(audio::powerFloor / 8, sorted[0]);
+        return {sorted[2], std::max(0.0, sorted[2] - 5 * valley)};
     }
 };
+
+// Concentrate on moving groups of bands without following individual
+// syllables. A fourth root keeps weaker components represented alongside
+// strong vowels. The same coverage curve shapes the broadband reserve.
+void blendChanges(const audio::RecurringSounds::Bands& changes,
+                  audio::RecurringSounds::Bands& weights) {
+    double total = 0, squared = 0;
+    for (double change : changes) {
+        total += change;
+        squared += change * change;
+    }
+    if (squared == 0) return;
+    // Effective number of equally strong bands. A tone and its nearest
+    // neighbor alone get no extra share. Four or more get full weight.
+    const double breadth = total * total / squared;
+    const double confidence = std::clamp((breadth - 2) / 2, 0.0, 1.0);
+    const double fraction = 0.9 * confidence * total / (total + 0.08);
+    for (int i = 0; i < count; ++i) {
+        weights[i] += fraction * (changes[i] / total - weights[i]);
+    }
+}
 
 struct PlaybackBand {
     BandMeter left, right;
@@ -106,6 +144,7 @@ struct DAMasker {
     audio::RecurringSounds recurring;
     double inputRate = 0;
     int windowFrames = 0, collected = 0, historySlot = 0;
+    int sliceStart = 0, slices = 0;
 
     // Shared scalars. A partially updated spectrum is harmless: the renderer
     // normalizes each snapshot and slews toward it sample by sample.
@@ -138,7 +177,7 @@ struct DAMasker {
         resetMeter();
         // A slow second stage runs at the output sample rate, with each voice
         // limited to 1 dB per second before common power normalization.
-        gainStep = -std::expm1(-1 / (rate * 5));
+        gainStep = -std::expm1(-1 / (rate * audio::voiceSeconds));
         slew = std::expm1(std::log(10.0) / (20 * rate));
         float total = 0;
         for (int i = 0; i < count; i++) {
@@ -152,9 +191,7 @@ struct DAMasker {
             // A unit-variance white input has output variance b. The uniform
             // generator has variance 1/3. Compensate before applying mix weights.
             v.normalization = std::sqrt(3 / v.mid.b);
-            // A gentle downward tilt and rolled-off extremes in a quiet room.
-            v.bed = std::pow(0.92f, float(i)) * (i == 0 ? 0.55f : 1)
-                * (i >= 13 ? 0.45f : 1);
+            v.bed = coverage[i];
             total += v.bed;
         }
         for (int i = 0; i < count; i++) {
@@ -165,26 +202,43 @@ struct DAMasker {
         }
     }
 
+    void analyzeSlice() {
+        audio::RecurringSounds::Bands power;
+        for (int i = 0; i < count; ++i) {
+            auto& band = input[i];
+            power[i] = band.slice / (collected - sliceStart);
+            band.sum += band.slice;
+            band.slice = 0;
+        }
+        recurring.observe(power);
+        sliceStart = collected;
+        if (++slices == audio::RecurringSounds::slicesPerWindow) {
+            slices = sliceStart = 0;
+            analyzeWindow();
+        }
+    }
+
     void analyzeWindow() {
-        audio::RecurringSounds::Bands measured, weights;
+        audio::RecurringSounds::Bands weights, changes;
         double total = 0;
         for (int i = 0; i < count; i++) {
             auto &band = input[i];
-            measured[i] = band.sum / collected;
-            band.displayed += (measured[i] - band.displayed) * 0.22;
+            band.displayed += (band.sum / collected - band.displayed) * 0.22;
             ambientPower[i].store(float(band.displayed), relaxed);
-            const double power = band.medianPower(historySlot, collected);
-            weights[i] = std::pow(std::max(0.0, power - 6.3e-8), 0.64);
+            const auto estimate = band.measure(historySlot, collected);
+            weights[i] = std::pow(std::max(0.0, estimate.steady - audio::powerFloor), 0.64);
+            changes[i] = coverage[i] * std::sqrt(std::sqrt(estimate.changing));
             total += weights[i];
         }
         collected = 0;
         historySlot = (historySlot + 1) % 5;
         // The extra denominator gradually returns to the bed in quiet.
         for (double& weight : weights) weight /= total + 0.0004;
-        recurring.process(measured, weights);
+        recurring.blend(weights);
+        blendChanges(changes, weights);
         // Smooth normalized shares, not raw power. A loud sound has bounded
         // influence and can't drown out the next several seconds of input.
-        const double step = -std::expm1(-windowFrames / (4 * inputRate));
+        const double step = -std::expm1(-windowFrames / (audio::spectrumSeconds * inputRate));
         for (int i = 0; i < count; i++) {
             double weight = 0.72 * weights[i];
             if (i > 0) weight += 0.14 * weights[i - 1];
@@ -232,15 +286,18 @@ struct DAMasker {
     }
 
     void setTargets() {
-        float sum = 0;
+        float sum = 0, peak = 0;
         for (int i = 0; i < count; i++) {
             auto &v = voices[i];
             v.target = v.bed > 0 ? spectrum[i].load(relaxed) : 0;
             sum += v.target;
+            peak = std::max(peak, v.target);
         }
-        // Always leave some broadband noise. A loud environment (including
-        // playback picked up by the mic) cannot raise the target RMS.
-        const float depth = 0.90f * std::min(1.0f, sum);
+        // If one band takes more than a third of the spectrum, keep a
+        // larger broadband reserve for the first impact over a motor.
+        // Only redistribute power. The overall RMS target stays fixed.
+        const float reserve = 0.16f * std::max(0.0f, 3 * peak - sum);
+        const float depth = 0.90f * std::min(1.0f, sum) - reserve;
         const float scale = sum > 0 ? depth / sum : 0;
         for (auto &v : voices) {
             v.target = std::sqrt((1 - depth) * v.bed + scale * v.target);
@@ -265,6 +322,7 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
     if (rate != m->inputRate) {
         m->inputRate = rate;
         m->collected = 0;
+        m->slices = m->sliceStart = 0;
         m->historySlot = 0;
         m->recurring = {};
         m->windowFrames = int(rate * 0.05);
@@ -276,8 +334,10 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
     }
     for (uint32_t n = 0; n < frames; n++) {
         const double x = bounded(samples[size_t(n) * stride], -1, 1, 0);
-        for (auto &band : m->input) band.sum += band.meter.power(x);
-        if (++m->collected == m->windowFrames) m->analyzeWindow();
+        for (auto &band : m->input) band.slice += band.meter.power(x);
+        // Divide the original 50 ms window exactly even at fractional rates.
+        if (++m->collected * audio::RecurringSounds::slicesPerWindow >=
+            (m->slices + 1) * m->windowFrames) m->analyzeSlice();
     }
     m->inputFrames.fetch_add(frames, relaxed);
 }

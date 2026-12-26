@@ -6,14 +6,23 @@
 
 namespace audio {
 
-// Capture queue only. One tick is one complete band-power measurement.
+inline constexpr double powerFloor = 6.3e-8;
+
+// The two smoothing stages also determine how long a burst must contribute
+// to the target to make its way through to the output.
+inline constexpr double spectrumSeconds = 4;
+inline constexpr double voiceSeconds = 5;
+
+// Capture queue only. One tick is a 10 ms band-power measurement.
 // No sample buffers survive analysis or move to the render thread.
 class RecurringSounds {
 public:
     using Bands = std::array<double, DABandCount>;
 
-    // Measure before transient rejection, blend before the existing smoothers.
-    void process(const Bands& power, Bands& shares);
+    // Observe before averaging into the steady path. Blend at its slower rate.
+    static constexpr int slicesPerWindow = 5;
+    void observe(const Bands& power);
+    void blend(Bands& shares) const;
 
 private:
     struct Profile {
@@ -23,6 +32,7 @@ private:
         double confidence = 0;
         double span = 0;
         double strength = 0;
+        double returnInterval = 0;
 
         double similarity(const Bands& event) const;
         double retained(double age) const;
@@ -31,12 +41,11 @@ private:
     };
 
     std::array<Profile, 16> profiles{};
-    std::array<Bands, 7> history{};
+    std::array<Bands, 31> history{};
     Bands impact{};
     uint64_t tick = 0;
-    double peakFraction = 0;
+    int quietSlices = -1;
 
-    void detect(const Bands& power);
     void remember();
 };
 

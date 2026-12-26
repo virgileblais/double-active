@@ -22,7 +22,8 @@ struct Series {
 
     void step(const Bands& power = {}, const Bands& steady = {}) {
         mix = steady;
-        tracker.process(power, mix);
+        for (int i = 0; i < audio::RecurringSounds::slicesPerWindow; ++i) tracker.observe(power);
+        tracker.blend(mix);
         for (double weight : mix) assert(std::isfinite(weight) && weight >= 0);
         assert(total() <= 1.000001);
     }
@@ -62,6 +63,54 @@ void isolated() {
         split.quiet(second);
         assert(split.total() == 0);
     }
+}
+
+void fastAndRinging() {
+    // Both inputs average to the same power in every steady-path window.
+    // Only one has a series of distinct taps separated by quiet slices.
+    audio::RecurringSounds train, sustained, ringing, bass;
+    for (int n = 0; n < 200; ++n) {
+        train.observe(n % 5 == 0 ? tone(12) : Bands{});
+        sustained.observe(tone(12, 0.003 / 5));
+        // The same sub-window variation in a narrow bass band is
+        // unreliable. Each 10 ms slice contains just over one cycle.
+        bass.observe(n % 5 == 0 ? tone(2) : tone(2, 0.0002));
+        // A slower resonance does not return to baseline between hits.
+        ringing.observe(tone(10, 0.003 * std::exp(-(n % 58) / 6.0)));
+    }
+    Bands taps{}, constant{}, rings{}, low{};
+    train.blend(taps);
+    sustained.blend(constant);
+    ringing.blend(rings);
+    bass.blend(low);
+    assert(low == Bands{});
+    assert(taps[12] > 0.25 && constant == Bands{});
+    assert(rings[10] > 0.1);
+}
+
+void runsOfTaps() {
+    // Six taps at 80 ms spacing, then a four-second lull. The interval
+    // within a run must not determine when the next run becomes exposed.
+    Series footsteps;
+    auto run = [&] {
+        for (int i = 0; i < 48; ++i) {
+            footsteps.tracker.observe(i % 8 == 0 ? tone(12) : Bands{});
+        }
+        footsteps.quiet(4); // complete the final tap
+    };
+    run();
+    const double burst = footsteps.total();
+    footsteps.quiet(4 * second);
+    const double firstGap = footsteps.total();
+    assert(burst > 0 && firstGap > 0.60 * burst);
+    for (int i = 0; i < 8; ++i) {
+        run();
+        footsteps.quiet(4 * second);
+    }
+    const double familiarGap = footsteps.total();
+    assert(familiarGap > 1.2 * firstGap);
+    footsteps.quiet(120 * second);
+    assert(footsteps.total() < 0.03 * familiarGap);
 }
 
 double pair(const Bands& secondHit, int gap) {
@@ -145,8 +194,9 @@ void competition() {
         if (t % 10 == 0) both.step(tone(11));
         else if (t % 100 == 5) both.step(tone(6));
         else both.step();
-        assert(both.total() <= 0.360001);
+        assert(both.total() <= 0.720001);
     }
+    assert(both.total() > 0.70); // No dominant motor to compete with.
     assert(both.mix[11] > both.mix[6] && both.mix[6] > 0.1);
     both.step({}, tone(2, 1));
     assert(both.mix[2] >= 0.64 && std::abs(both.total() - 1) < 1e-8);
@@ -167,6 +217,8 @@ void competition() {
 
 int main() {
     isolated();
+    fastAndRinging();
+    runsOfTaps();
     recognition();
     prominence();
     prevention();

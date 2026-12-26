@@ -4,6 +4,7 @@ Each row identifies one release. The version and build apply to both the app and
 
 | Version | Build | Source revision | Change |
 | --- | ---: | --- | --- |
+| 2.0.1 | 18 | `4a7a9d049c1e` | Stronger coverage for short clicks, ringing clanks and changes across syllables, with separate timing for gaps between runs |
 | 2.0 | 17 | `ef90953ca00b` | Adaptive masking for recurring impacts, with coverage between strikes and through gaps |
 | 1.3 | 16 | `d103769576f3` | Faster menu bar launch and first playback on Bluetooth headsets |
 | 1.2 | 15 | `e3cae5ce6d37` | Corrected release number for the Masking switch and Quit update. Supersedes 1.1.11 (14). |
