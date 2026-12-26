@@ -13,6 +13,12 @@ constexpr float frequencies[count] = {
     62.5f, 88.4f, 125, 176.8f, 250, 353.6f, 500, 707.1f,
     1000, 1414, 2000, 2828, 4000, 5657, 8000, 11314
 };
+// Relative power per half octave. Keep the middle of the spectrum covered
+// before an unpredictable first tap or syllable. Roll off both extremes.
+constexpr float coverage[count] = {
+    0.10f, 0.15f, 0.70f, 1.20f, 1.40f, 1.25f, 1.25f, 1.10f,
+    0.95f, 0.80f, 0.65f, 0.55f, 0.40f, 0.25f, 0.10f, 0.05f
+};
 static_assert(std::atomic<bool>::is_always_lock_free);
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
@@ -153,9 +159,7 @@ struct DAMasker {
             // A unit-variance white input has output variance b. The uniform
             // generator has variance 1/3. Compensate before applying mix weights.
             v.normalization = std::sqrt(3 / v.mid.b);
-            // A gentle downward tilt and rolled-off extremes in a quiet room.
-            v.bed = std::pow(0.92f, float(i)) * (i == 0 ? 0.55f : 1)
-                * (i >= 13 ? 0.45f : 1);
+            v.bed = coverage[i];
             total += v.bed;
         }
         for (int i = 0; i < count; i++) {
@@ -248,15 +252,18 @@ struct DAMasker {
     }
 
     void setTargets() {
-        float sum = 0;
+        float sum = 0, peak = 0;
         for (int i = 0; i < count; i++) {
             auto &v = voices[i];
             v.target = v.bed > 0 ? spectrum[i].load(relaxed) : 0;
             sum += v.target;
+            peak = std::max(peak, v.target);
         }
-        // Always leave some broadband noise. A loud environment (including
-        // playback picked up by the mic) cannot raise the target RMS.
-        const float depth = 0.90f * std::min(1.0f, sum);
+        // If one band takes more than a third of the spectrum, keep a
+        // larger broadband reserve for the first impact over a motor.
+        // Only redistribute power. The overall RMS target stays fixed.
+        const float reserve = 0.16f * std::max(0.0f, 3 * peak - sum);
+        const float depth = 0.90f * std::min(1.0f, sum) - reserve;
         const float scale = sum > 0 ? depth / sum : 0;
         for (auto &v : voices) {
             v.target = std::sqrt((1 - depth) * v.bed + scale * v.target);

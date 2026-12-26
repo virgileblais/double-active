@@ -194,8 +194,9 @@ void competition() {
         if (t % 10 == 0) both.step(tone(11));
         else if (t % 100 == 5) both.step(tone(6));
         else both.step();
-        assert(both.total() <= 0.360001);
+        assert(both.total() <= 0.720001);
     }
+    assert(both.total() > 0.70); // No dominant motor to compete with.
     assert(both.mix[11] > both.mix[6] && both.mix[6] > 0.1);
     both.step({}, tone(2, 1));
     assert(both.mix[2] >= 0.64 && std::abs(both.total() - 1) < 1e-8);

@@ -11,7 +11,7 @@ namespace {
 constexpr double noiseFloor = 6.3e-8;
 constexpr double contrast = 8;
 constexpr double minimumOverlap = 0.55;
-constexpr double maxFraction = 0.36;
+constexpr double maxFraction = 0.72;
 constexpr double sliceSeconds = 0.01;
 
 } // namespace
@@ -177,9 +177,10 @@ void RecurringSounds::blend(Bands& shares) const {
         for (int i = 0; i < DABandCount; ++i) recurring[i] += weight * profile.shape[i];
     }
     if (total == 0) return;
-    // Allocate a bounded portion of the mix across all recurring profiles.
-    // Leave at least 64% for the original sustained and quiet-room mix.
-    const double fraction = maxFraction * std::min(1.0, total);
+    // Use the available space in a quiet or diffuse spectrum. A single
+    // dominant steady source retains at least 64% of the adaptive mix.
+    const double strongest = *std::max_element(shares.begin(), shares.end());
+    const double fraction = maxFraction * std::min(1.0, 1.35 * total) / (1 + strongest);
     for (int i = 0; i < DABandCount; ++i) {
         shares[i] = (1 - fraction) * shares[i] + (fraction / total) * recurring[i];
     }
