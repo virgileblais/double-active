@@ -4,12 +4,11 @@ test: test-isolated .build/ShortcutTests
 	.build/ShortcutTests
 
 # No visible windows, global shortcut registration, microphone or output device access.
-test-isolated: test-release test-startup .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/QuickMenuTests
+test-isolated: test-release test-startup test-masking .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/EngineTests .build/PlayerTests .build/QuickMenuTests
 	.build/OutputMixTests
 	.build/LoudnessTests
 	.build/WaveformTests
 	.build/RouteTests
-	.build/MaskerTests
 	.build/EngineTests
 	.build/PlayerTests
 	.build/QuickMenuTests
@@ -26,14 +25,23 @@ test-startup: .build/StartupTests .build/StreamStartupTests
 	mkdir -p .build
 	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP DSP/Loudness.cpp Tests/LoudnessTests.cpp -o $@
 
-.build/MaskerTests: Tests/MaskerTests.cpp DSP/Masker.cpp DSP/Masker.h
+.PHONY: test-masking
+test-masking: .build/MaskerTests .build/RecurringSoundsTests
+	.build/MaskerTests
+	.build/RecurringSoundsTests
+
+.build/RecurringSoundsTests: Tests/RecurringSoundsTests.cpp DSP/RecurringSounds.cpp DSP/RecurringSounds.hpp DSP/Masker.h
 	mkdir -p .build
-	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP DSP/Masker.cpp Tests/MaskerTests.cpp -o $@
+	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP DSP/RecurringSounds.cpp $< -o $@
+
+.build/MaskerTests: Tests/MaskerTests.cpp DSP/Masker.cpp DSP/Masker.h DSP/RecurringSounds.cpp DSP/RecurringSounds.hpp
+	mkdir -p .build
+	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP DSP/Masker.cpp DSP/RecurringSounds.cpp Tests/MaskerTests.cpp -o $@
 
 SWIFT_FLAGS = -swift-version 6 -target $(shell uname -m)-apple-macosx26.0 -module-cache-path .build/SwiftCache
 AUDIO_SOURCES = $(wildcard App/Audio/*.swift)
 WAVEFORM_SOURCES = $(wildcard App/Views/*Waveform*.swift) App/Views/PlayerSize.swift
-DSP_OBJECTS = .build/Masker.o .build/Loudness.o .build/OutputMix.o
+DSP_OBJECTS = .build/Masker.o .build/RecurringSounds.o .build/Loudness.o .build/OutputMix.o
 
 .build/OutputMixTests: Tests/OutputMixTests.cpp $(DSP_OBJECTS)
 	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP $^ -framework CoreAudio -o $@
@@ -46,7 +54,11 @@ DSP_OBJECTS = .build/Masker.o .build/Loudness.o .build/OutputMix.o
 	mkdir -p .build
 	xcrun clang++ -std=c++17 -mmacosx-version-min=26.0 -O2 -c $< -o $@
 
-.build/Masker.o: DSP/Masker.cpp DSP/Masker.h
+.build/RecurringSounds.o: DSP/RecurringSounds.cpp DSP/RecurringSounds.hpp DSP/Masker.h
+	mkdir -p .build
+	xcrun clang++ -std=c++17 -mmacosx-version-min=26.0 -O2 -c $< -o $@
+
+.build/Masker.o: DSP/Masker.cpp DSP/Masker.h DSP/RecurringSounds.hpp
 	mkdir -p .build
 	xcrun clang++ -std=c++17 -mmacosx-version-min=26.0 -O2 -c $< -o $@
 
