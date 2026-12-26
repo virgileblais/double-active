@@ -52,7 +52,7 @@ If system audio verification fails, choose **Open Privacy Settings**, allow Doub
 ### Quick access
 
 - Click the wave to open the player beneath it. The upper wave dims when masking is paused.
-- Right-click or Control-click the wave to play or pause, open the player, open Settings or quit Double Active.
+- Right-click or Control-click the wave to turn **Masking** on or off, open the player, open Settings or choose **Quit** (⌘Q). The switch appears after setup.
 - Click the gear in the player or press **⌘,** for Settings. In **General**, choose a global play/pause shortcut or open the app at login. The shortcut works across apps without Accessibility or Input Monitoring permission.
 - In [Control Center](https://support.apple.com/guide/mac-help/quickly-change-settings-with-control-center-mchlc9d0e1f2/mac), click **Edit Controls** and drag **Double Active** into place. The same action appears in Shortcuts as **Play or Pause Masking**.
 
@@ -77,7 +77,7 @@ Every changed app gets a new version and a new build number. `make build` and `m
 | `make debug` | Build for the current Mac with debugging enabled. |
 | `make test-release` | Check version and build increments, retries, duplicate detection and extension metadata in a temporary project. |
 | `make test-branding` | Compare the app and Control Center resources with the [original artwork](Branding), including both menu bar states at 1× and 2×. |
-| `make test-isolated` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback and versioning without opening windows or registering shortcuts. |
+| `make test-isolated` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback, the menu switch and versioning without showing windows or registering shortcuts. |
 | `make test` | Run the isolated suite plus a temporary system shortcut registration test. |
 | `make test-menu-bar-ui` | In a dedicated desktop session, exercise the real status button, player and Settings using simulated audio. This test takes keyboard focus. |
 | `make test-waveform` | Check the rendered peaks at 1× and 2×, fades, silence, accessibility marks and simulated tones at all 16 frequencies plus a simultaneous 125 Hz and 4 kHz pair. |

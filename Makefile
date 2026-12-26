@@ -4,7 +4,7 @@ test: test-isolated .build/ShortcutTests
 	.build/ShortcutTests
 
 # No visible windows, global shortcut registration, microphone or output device access.
-test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests
+test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/QuickMenuTests
 	.build/OutputMixTests
 	.build/LoudnessTests
 	.build/WaveformTests
@@ -12,6 +12,7 @@ test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/Wa
 	.build/MaskerTests
 	.build/EngineTests
 	.build/PlayerTests
+	.build/QuickMenuTests
 
 test-release:
 	xcrun python3 -B Tests/ReleaseTests.py
@@ -83,6 +84,9 @@ gallery: .build/Gallery
 	$(GALLERY_CATALOG) --bundle-identifier com.virgileblais.DoubleActive --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols $@ --generate-objc-asset-symbols .build/GalleryAssets.h --generate-asset-symbol-index .build/GalleryAssets.plist
 
 .build/Gallery: Tests/Gallery.swift .build/GalleryAssets.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
+	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
+
+.build/QuickMenuTests: Tests/QuickMenuTests.swift .build/GalleryAssets.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
 .build/ShortcutTests: Tests/ShortcutTests.swift App/System/GlobalShortcut.swift
