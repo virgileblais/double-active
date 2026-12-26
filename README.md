@@ -65,12 +65,15 @@ make test
 make dmg
 ```
 
-The release script writes a versioned universal disk image in the build directory and updates the latest copy at `build/Double Active.dmg`. Local builds use ad hoc signatures. For distribution, sign the app, WidgetKit extension and helper with your Apple Developer team and notarize the release.
+Every changed app gets a new version and a new build number. `make build` and `make dmg` advance the patch version and build together when the app sources, resources or project settings change. To select a larger version jump, set it in `Config/Shared.xcconfig` before building. Commit that file and [Releases.tsv](Releases.tsv) together. The [release history](Docs/Releases.md) identifies the source of each corrected installer.
+
+`make dmg` writes a universal disk image and updates `build/Double Active.dmg`. Repeating the command with unchanged inputs reuses the verified versioned installer. Local builds use ad hoc signatures. For distribution, sign the app, WidgetKit extension and helper with your Apple Developer team and notarize the release.
 
 | Command | Scope |
 | --- | --- |
 | `make build` | Build the app, WidgetKit extension and muted output probe for Apple silicon and Intel. |
 | `make debug` | Build for the current Mac with debugging enabled. |
+| `make test-release` | Check version and build increments, retries, duplicate detection and extension metadata in a temporary project. |
 | `make test` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback transitions and shortcut registration using simulated inputs. |
 | `make test-waveform` | Check the rendered peaks at 1× and 2×, fades, silence, accessibility marks and simulated tones at all 16 frequencies plus a simultaneous 125 Hz and 4 kHz pair. |
 | `make test-output` | Check device pairing, prepare an unstarted tap and exercise two silent output streams without capturing audio. |

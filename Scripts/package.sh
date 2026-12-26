@@ -2,6 +2,7 @@
 set -euo pipefail
 
 app=${1:?Expected the path to the Release app}
+xcrun python3 -B Scripts/release.py verify "$app"
 stage=$(mktemp -d .build/Installer.XXXXXX)
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 build=$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")
@@ -42,25 +43,32 @@ verify_app() {
 }
 
 verify_app "$app"
-mkdir -p "$stage/volume" "$stage/check" build
-ditto "$app" "$stage/volume/Double Active.app"
-ln -s /Applications "$stage/volume/Applications"
+mkdir -p "$stage/check" build
+candidate="$image"
+if ! test -f "$image"; then
+    candidate="$stage/Double Active.dmg"
+    mkdir "$stage/volume"
+    ditto "$app" "$stage/volume/Double Active.app"
+    ln -s /Applications "$stage/volume/Applications"
+    if diskutil image create from --help >/dev/null 2>&1; then
+        diskutil image create from --volumeName "Double Active" --format UDZO "$stage/volume" "$candidate"
+    else
+        hdiutil create -volname "Double Active" -srcfolder "$stage/volume" -fs HFS+ -format UDZO "$candidate"
+    fi
+fi
+hdiutil verify -quiet "$candidate"
 if diskutil image create from --help >/dev/null 2>&1; then
-    diskutil image create from --volumeName "Double Active" --format UDZO \
-        "$stage/volume" "$stage/Double Active.dmg"
-    diskutil image attach --readOnly --nobrowse --mountPoint "$stage/check" "$stage/Double Active.dmg"
+    diskutil image attach --readOnly --nobrowse --mountPoint "$stage/check" "$candidate"
 else
-    hdiutil create -volname "Double Active" -srcfolder "$stage/volume" \
-        -fs HFS+ -format UDZO "$stage/Double Active.dmg"
-    hdiutil attach -readonly -nobrowse -mountpoint "$stage/check" "$stage/Double Active.dmg"
+    hdiutil attach -readonly -nobrowse -mountpoint "$stage/check" "$candidate"
 fi
 mounted=true
 verify_app "$stage/check/Double Active.app"
 test "$(readlink "$stage/check/Applications")" = /Applications
 hdiutil detach -quiet "$stage/check"
 mounted=false
-hdiutil verify -quiet "$stage/Double Active.dmg"
-cp "$stage/Double Active.dmg" "$stage/latest.dmg"
-mv "$stage/Double Active.dmg" "$image"
+cp "$candidate" "$stage/latest.dmg"
+# Never replace a versioned image. On a repeat build, reuse the verified copy.
+if test "$candidate" != "$image"; then ln "$candidate" "$image"; fi
 mv "$stage/latest.dmg" "build/Double Active.dmg"
 echo "Verified $image"

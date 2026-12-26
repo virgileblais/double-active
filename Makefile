@@ -1,6 +1,6 @@
-.PHONY: test
+.PHONY: test test-release
 
-test: .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/ShortcutTests
+test: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/ShortcutTests
 	.build/OutputMixTests
 	.build/LoudnessTests
 	.build/WaveformTests
@@ -9,6 +9,9 @@ test: .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/Rou
 	.build/EngineTests
 	.build/PlayerTests
 	.build/ShortcutTests
+
+test-release:
+	xcrun python3 -B Tests/ReleaseTests.py
 
 .build/LoudnessTests: Tests/LoudnessTests.cpp DSP/Loudness.cpp DSP/Loudness.hpp
 	mkdir -p .build
@@ -55,7 +58,9 @@ DSP_OBJECTS = .build/Masker.o .build/Loudness.o .build/OutputMix.o
 XCODEBUILD = xcodebuild -project "Double Active.xcodeproj" -scheme "Double Active" -derivedDataPath .build/Xcode -destination "platform=macOS,arch=$(shell uname -m)" -quiet
 
 build:
-	$(XCODEBUILD) -configuration Release build
+	@set -e; stamp="$$(xcrun python3 -B Scripts/release.py prepare)"; \
+	$(XCODEBUILD) -configuration Release build; \
+	xcrun python3 -B Scripts/release.py record "$(APP)" "$$stamp"
 
 debug:
 	$(XCODEBUILD) -configuration Debug build
