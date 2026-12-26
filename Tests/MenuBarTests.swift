@@ -80,14 +80,14 @@ private final class InteractionCheck: NSObject, NSApplicationDelegate {
         await expect("Menu unavailable during setup") { menu != nil }
         precondition(menu?.item(withTitle: "Play Masking") == nil && !popover.isShown)
         click()
-        await expect("Left click did not open setup") { opens == 1 && popover.contentSize.height == PlayerSize.setupHeight }
+        await expect("Left click did not open setup") { opens == 1 && popover.contentSize == PlayerSize.panel }
         let setup = panelFrame()
         let anchor = button.window!.convertToScreen(button.convert(button.bounds, to: nil))
         precondition(setup.minX <= anchor.midX && setup.maxX >= anchor.midX)
         precondition(abs(setup.maxY - anchor.minY) < 40, "Setup must appear just below the button")
         player.setReductionEnabled(false)
-        await expect("Setup did not resize into the player") {
-            abs(panelFrame().maxY - setup.maxY) < 2 && panelFrame().size == NSSize(width: PlayerSize.width, height: PlayerSize.height)
+        await expect("Player moved after setup") {
+            !player.needsSetup && panelFrame() == setup && popover.contentSize == PlayerSize.panel
         }
         click()
         await expect("Second click did not close the player") { !popover.isShown && popover.contentViewController == nil }

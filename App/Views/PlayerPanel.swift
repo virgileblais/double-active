@@ -16,7 +16,7 @@ struct PlayerPanel<Playback: View>: View {
                 playback
             }
         }
-        .frame(width: PlayerSize.width, height: player.needsSetup ? PlayerSize.setupHeight : PlayerSize.height)
+        .frame(width: PlayerSize.width, height: PlayerSize.height)
         .overlay(alignment: .topTrailing) {
             let unavailable = player.reduction == .unavailable
             Button(action: openSettings) {

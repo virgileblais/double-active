@@ -13,12 +13,6 @@ struct PlayerView: View {
     }
 }
 
-enum PlayerSize {
-    static let width: CGFloat = 484
-    static let height: CGFloat = 328
-    static let setupHeight: CGFloat = 448
-}
-
 // Keep the entire view hierarchy intact as the two measured traces unfold.
 // The transport moves first on play and returns last on pause. Scaling is
 // vertical only so every frequency retains its position during the transition.
@@ -42,10 +36,10 @@ struct PlayerLayout<Artwork: View>: View, Animatable {
                 .frame(height: Waveform.height)
                 .scaleEffect(x: 1, y: reduceMotion ? 1 : max(0.01, reveal))
                 .opacity(reveal)
-                .offset(y: -53)
+                .offset(y: -PlayerSize.height / 8)
                 .allowsHitTesting(reveal == 1)
 
-            VStack(spacing: 13) {
+            VStack(spacing: 18) {
                 Button { player.toggle() } label: {
                     Image(systemName: player.requested ? "pause.fill" : "play.fill")
                         .font(.system(size: 28, weight: .medium))
@@ -66,12 +60,13 @@ struct PlayerLayout<Artwork: View>: View, Animatable {
                     .font(.body.weight(.medium))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .padding(.horizontal, 28)
-                    .frame(height: 32, alignment: .top)
+                    .padding(.horizontal, 22)
+                    .frame(height: 34, alignment: .top)
             }
-            .offset(y: -5 + 99 * travel)
+            // Center the visible group while reserving a second line for errors.
+            .offset(y: 8 + travel * PlayerSize.height / 4)
         }
-        .frame(width: PlayerSize.width, height: PlayerSize.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func symbol(for output: AudioEndpoint) -> String {
