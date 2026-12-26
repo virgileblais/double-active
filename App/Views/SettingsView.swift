@@ -145,8 +145,9 @@ struct SoundSettings: View {
         Form {
             LimitControls(player: player)
             Section {
-                LabeledContent("Output", value: player.route.output?.name ?? "Unavailable")
-                LabeledContent("Microphone", value: player.route.input?.name ?? "Unavailable")
+                let fallback = player.hasResolvedRoute ? "Unavailable" : "…"
+                LabeledContent("Output", value: player.route.output?.name ?? fallback)
+                LabeledContent("Microphone", value: player.route.input?.name ?? fallback)
                 if player.permission == .notDetermined {
                     Button("Allow Microphone Access…") { Task { await player.requestMicrophone() } }
                         .disabled(player.requestingAccess)

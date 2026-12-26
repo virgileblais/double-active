@@ -1,4 +1,5 @@
 import AVFoundation
+import Synchronization
 
 private actor TestAudio: AudioBackend {
     private(set) var starts = 0
@@ -75,16 +76,17 @@ struct PlayerTests {
         precondition(calibrated.adjustedReference(for: local.uid, measured: 100, estimate: 10) == nil)
         precondition(calibrated.adjustedReference(for: local.uid, measured: 0, estimate: 55) == nil)
         precondition(calibrated.reference(for: headset.uid) == LoudAudio.assumedReference)
-        var selected = a
-        var permission = AVAuthorizationStatus.denied
+        let selected = Mutex(a)
+        let permission = Mutex(AVAuthorizationStatus.denied)
         // Legacy selections must not bypass permission or override the system route.
         defaults.set("Steady", forKey: "mode")
         defaults.set(0, forKey: "level")
         defaults.set("old", forKey: "outputUID")
         let player = Player(
-            defaults: defaults, audio: audio, currentRoute: { selected },
-            authorization: { permission }
+            defaults: defaults, audio: audio, currentRoute: { selected.withLock { $0 } },
+            authorization: { permission.withLock { $0 } }
         )
+        await player.refreshDevices()
         func waitForRequest(_ expected: ReductionRequest?) async throws {
             for _ in 0..<200 {
                 if let last = await audio.reductions.last, last == expected { return }
@@ -121,7 +123,8 @@ struct PlayerTests {
         player.setReductionEnabled(true)
         try await waitForRequest(ReductionRequest(output: local, settings: LoudAudio(), retry: 1))
         precondition(!player.requested && player.needsSetup)
-        permission = .authorized
+        permission.withLock { $0 = .authorized }
+        await player.refreshPermission()
         player.toggle()
         await player.waitForTransition()
         precondition(player.phase == .playing && player.route == a)
@@ -129,7 +132,7 @@ struct PlayerTests {
         player.preferences.loudAudio.references[local.uid] = 108
         try await waitForRequest(ReductionRequest(output: local, settings: player.preferences.loudAudio, retry: 1))
         precondition(Preferences(defaults: defaults) == player.preferences)
-        player.refreshRoute()
+        await player.refreshRoute()
         player.setReductionEnabled(false)
         try await waitForRequest(nil)
         player.setReductionEnabled(true)
@@ -137,34 +140,34 @@ struct PlayerTests {
         let started = await audio.starts
         precondition(started == 1 && player.phase == .playing)
 
-        selected = b
-        player.refreshRoute()
+        selected.withLock { $0 = b }
+        await player.refreshRoute()
         await player.waitForTransition()
         let actual = await audio.running
         let restored = ReductionRequest(output: headset, settings: player.preferences.loudAudio, retry: 1)
         try await waitForRequest(restored)
         precondition(restored.reference == LoudAudio.assumedReference && restored.target == 71)
         precondition(player.phase == .playing && actual == b && player.message == nil)
-        selected.muted = true
-        player.refreshRoute()
+        selected.withLock { $0.muted = true }
+        await player.refreshRoute()
         await player.waitForTransition()
         let muted = await audio.running
         precondition(player.phase == .waiting && player.requested && muted == nil)
-        selected.muted = false
-        player.refreshRoute()
+        selected.withLock { $0.muted = false }
+        await player.refreshRoute()
         await player.waitForTransition()
         precondition(player.phase == .playing)
-        selected = AudioRoute(output: nil, input: nil)
-        player.refreshRoute()
+        selected.withLock { $0 = AudioRoute(output: nil, input: nil) }
+        await player.refreshRoute()
         await player.waitForTransition()
         let waiting = await audio.running
         precondition(player.requested && player.phase == .waiting && waiting == nil)
-        selected = a
-        player.refreshRoute()
+        selected.withLock { $0 = a }
+        await player.refreshRoute()
         await player.waitForTransition()
         precondition(player.phase == .playing && player.route == a)
-        selected = b
-        player.refreshRoute()
+        selected.withLock { $0 = b }
+        await player.refreshRoute()
         player.pause()
         await player.waitForTransition()
         precondition(player.phase == .idle && !player.requested && player.signal == nil)
@@ -172,29 +175,30 @@ struct PlayerTests {
         player.toggle()
         while player.phase != .starting { await Task.yield() }
         try await Task.sleep(for: .milliseconds(10))
-        selected = a
-        player.refreshRoute()
+        selected.withLock { $0 = a }
+        await player.refreshRoute()
         await player.waitForTransition()
         let afterSwitch = await audio.running
         precondition(afterSwitch == a && player.requested && player.phase == .playing)
-        permission = .denied
-        player.refreshPermission()
+        permission.withLock { $0 = .denied }
+        await player.refreshPermission()
         await player.waitForTransition()
         precondition(player.needsSetup && !player.requested && player.signal == nil)
-        permission = .authorized
+        permission.withLock { $0 = .authorized }
+        await player.refreshPermission()
         player.toggle()
         while player.phase != .starting { await Task.yield() }
         player.pause()
         await player.waitForTransition()
         precondition(player.phase == .idle && player.signal == nil)
 
-        selected.muted = true
+        selected.withLock { $0.muted = true }
         player.toggle()
         await player.waitForTransition()
         precondition(player.phase == .waiting && player.signal == nil)
         player.pause()
-        selected.muted = false
-        player.refreshRoute()
+        selected.withLock { $0.muted = false }
+        await player.refreshRoute()
         await player.waitForTransition()
         precondition(!player.requested && player.phase == .idle)
 

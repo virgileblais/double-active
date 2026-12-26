@@ -79,6 +79,8 @@ struct PlayerLayout<Artwork: View>: View, Animatable {
     @ViewBuilder private var device: some View {
         if let error = player.message {
             Text(error)
+        } else if !player.hasResolvedRoute {
+            ProgressView().controlSize(.small).accessibilityLabel("Finding audio devices")
         } else if player.phase == .waiting, player.route.muted {
             Label("Output muted", systemImage: "speaker.slash.fill")
         } else if player.phase == .waiting, player.route.input == nil, player.route.output != nil {

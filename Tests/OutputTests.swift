@@ -17,8 +17,7 @@ struct OutputTests {
                 print("PASS: active Bluetooth output matches its capture device by UID")
             }
         }
-        observer.observe {}
-        defer { observer.stop() }
+        await observer.observe {}
 
         let format = try OutputFormat(output)
         let gain = DeviceGain.read(output.id, channels: format.count)
@@ -75,6 +74,7 @@ struct OutputTests {
         precondition(b.outputFrames > count)
         precondition(a.inputFrames == 0 && b.inputFrames == 0)
         precondition(AudioRoute.current() == selected)
+        await observer.stop()
         print("PASS: concurrent silent output, independent pause, unchanged route and no microphone frames")
     }
 }

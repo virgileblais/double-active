@@ -8,7 +8,9 @@ struct PlayerPanel<Playback: View>: View {
     var body: some View {
         ZStack {
             Soundscape()
-            if player.needsMicrophoneSetup {
+            if player.permission == nil {
+                ProgressView().controlSize(.small).accessibilityLabel("Checking microphone access")
+            } else if player.needsMicrophoneSetup {
                 SetupView(player: player)
             } else if player.needsAudioSetup {
                 SystemAudioSetup(player: player)

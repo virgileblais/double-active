@@ -14,6 +14,7 @@ struct QuickMenuTests {
         let player = Player(defaults: defaults, currentRoute: { AudioRoute(output: nil, input: nil) },
                             authorization: { .authorized })
         let controller = MenuBarController(player: player)
+        await player.refreshDevices()
         precondition(controller.quickMenu().item(withTitle: "Masking") == nil)
         player.setReductionEnabled(false)
 

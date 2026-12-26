@@ -33,15 +33,16 @@ final class Player {
     private(set) var phase = Phase.idle
     private(set) var requested = false
     private(set) var signal: MaskingSignal?
-    private(set) var route: AudioRoute
-    private(set) var permission: AVAuthorizationStatus
+    private(set) var route = AudioRoute(output: nil, input: nil)
+    private(set) var hasResolvedRoute = false
+    private(set) var permission: AVAuthorizationStatus?
     private(set) var requestingAccess = false
     private(set) var message: String?
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let audio: any AudioBackend
-    @ObservationIgnored private let authorization: () -> AVAuthorizationStatus
-    @ObservationIgnored private let currentRoute: () -> AudioRoute
+    @ObservationIgnored private let authorization: DeviceLookup<AVAuthorizationStatus>
+    @ObservationIgnored private let currentRoute: DeviceLookup<AudioRoute>
     @ObservationIgnored private var transition: Task<Void, Never>?
     @ObservationIgnored private var startup: Task<MaskingSignal, Error>?
     @ObservationIgnored private var monitoring: Task<Void, Never>?
@@ -52,18 +53,16 @@ final class Player {
 
     init(
         defaults: UserDefaults = .standard, audio: any AudioBackend = AudioService(),
-        currentRoute: @escaping () -> AudioRoute = AudioRoute.current,
-        authorization: @escaping () -> AVAuthorizationStatus = {
+        currentRoute: @escaping @Sendable () -> AudioRoute = AudioRoute.current,
+        authorization: @escaping @Sendable () -> AVAuthorizationStatus = {
             AVCaptureDevice.authorizationStatus(for: .audio)
         }
     ) {
         self.defaults = defaults
         self.audio = audio
-        self.currentRoute = currentRoute
-        self.authorization = authorization
+        self.currentRoute = DeviceLookup(currentRoute)
+        self.authorization = DeviceLookup(authorization)
         preferences = Preferences(defaults: defaults)
-        permission = authorization()
-        route = currentRoute()
         if preferences.loudAudio.enabled {
             reduction = preferences.choseSystemAudio ? .requestingAccess : .setup
         }
@@ -72,24 +71,33 @@ final class Player {
     var needsMicrophoneSetup: Bool { permission != .authorized }
     var needsSetup: Bool { needsMicrophoneSetup || needsAudioSetup }
 
-    func refreshPermission() {
-        permission = authorization()
+    func refreshDevices() async {
+        async let access: Void = refreshPermission()
+        await refreshRoute()
+        await access
+    }
+
+    func refreshPermission(invalidate: Bool = false) async {
+        let next = await authorization.value(invalidate: invalidate)
+        guard !Task.isCancelled else { return }
+        if permission != next { permission = next }
         if needsSetup && requested { pause() }
     }
 
     func requestMicrophone() async {
         guard !requestingAccess else { return }
         requestingAccess = true
-        if authorization() == .notDetermined {
+        if await authorization.value() == .notDetermined {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
         }
+        await refreshPermission(invalidate: true)
         requestingAccess = false
-        refreshPermission()
     }
 
-    func refreshRoute() {
-        let next = currentRoute()
-        guard next != route else { return }
+    func refreshRoute(invalidate: Bool = false) async {
+        let next = await currentRoute.value(invalidate: invalidate)
+        guard !Task.isCancelled, !hasResolvedRoute || next != route else { return }
+        hasResolvedRoute = true
         if next.output != route.output && preferences.loudAudio.enabled && !needsAudioSetup {
             reduction = .waitingForDevice
         }
@@ -104,9 +112,7 @@ final class Player {
         if requested {
             pause()
         } else {
-            refreshPermission()
-            guard !needsSetup else { return }
-            refreshRoute()
+            guard !needsAudioSetup, permission == nil || permission == .authorized else { return }
             message = nil
             failures = 0
             requested = true
@@ -150,7 +156,7 @@ final class Player {
     // Keep this task separate from microphone monitoring. Closing the player
     // popover or pausing masking must leave the rest of the Mac's audio alone.
     func refreshReduction() {
-        guard observingOutput else { return }
+        guard observingOutput, hasResolvedRoute else { return }
         reductionTask?.cancel()
         let settings = preferences.loudAudio
         let request: ReductionRequest?
@@ -200,6 +206,10 @@ final class Player {
                     self.signal = nil
                 }
                 guard requested else { phase = .idle; return }
+                // Show the request immediately. Neither a cold driver nor a
+                // permission lookup may block the menu bar or the Pause action.
+                await refreshDevices()
+                guard requested else { continue }
                 guard !route.muted, route.output != nil, route.input != nil else {
                     phase = .waiting
                     return
@@ -214,28 +224,22 @@ final class Player {
                     return try await audio.start(route: openingRoute)
                 }
                 startup = opening
+                defer { startup = nil }
                 do {
                     signal = try await opening.value
-                    startup = nil
                     guard requested, !opening.isCancelled, let signal else { continue }
-                    refreshPermission()
-                    guard requested else { continue }
+                    await refreshDevices()
+                    guard requested, !opening.isCancelled, route == openingRoute else { continue }
                     await audio.play()
-                    guard requested, route == openingRoute, currentRoute() == openingRoute
-                    else { refreshRoute(); continue }
+                    guard requested, !opening.isCancelled, route == openingRoute else { continue }
                     phase = .playing
                     monitor(signal)
                     return
                 } catch {
-                    startup = nil
                     guard requested, !opening.isCancelled else { continue }
-                    refreshPermission()
-                    guard requested else { continue }
-                    if currentRoute() != route {
-                        refreshRoute()
-                    } else {
-                        recover(from: error)
-                    }
+                    await refreshDevices()
+                    guard requested, !opening.isCancelled, route == openingRoute else { continue }
+                    recover(from: error)
                 }
             }
         }
@@ -269,13 +273,9 @@ final class Player {
                 healthy = inputMisses + outputMisses == 0 ? healthy + 1 : 0
                 if healthy >= 10 { self.failures = 0 }
                 if max(inputMisses, outputMisses) >= 4 {
-                    self.refreshPermission()
-                    guard self.requested else { return }
-                    if self.currentRoute() != self.route {
-                        self.refreshRoute()
-                    } else {
-                        self.recover(from: inputMisses >= 4 ? AudioError.inputStopped : AudioError.outputUnavailable)
-                    }
+                    await self.refreshDevices()
+                    guard !Task.isCancelled, self.requested else { return }
+                    self.recover(from: inputMisses >= 4 ? AudioError.inputStopped : AudioError.outputUnavailable)
                     return
                 }
             }

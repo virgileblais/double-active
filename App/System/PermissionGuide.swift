@@ -38,7 +38,7 @@ final class PermissionGuide {
                 if systemAudio {
                     if case .active = player.reduction { close(); return }
                 } else {
-                    player.refreshPermission()
+                    await player.refreshPermission()
                     if player.permission == .authorized { close(); return }
                 }
             }
