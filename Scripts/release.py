@@ -38,11 +38,16 @@ class Release(NamedTuple):
     def name(self):
         return ".".join(map(str, self.version))
 
+    @property
+    def version_key(self):
+        # Preserve the requested bundle string, but compare 1.2 and 1.2.0 equally.
+        return self.version + (0,) if len(self.version) == 2 else self.version
+
     def row(self):
         return f"{self.name}\t{self.build}\t{self.digest}"
 
     def follows(self, previous):
-        return self.version > previous.version and self.build > previous.build
+        return self.version_key > previous.version_key and self.build > previous.build
 
 
 def last_release():
@@ -60,10 +65,10 @@ def last_release():
 
 def current():
     config = CONFIG.read_text()
-    version = re.search(r"^MARKETING_VERSION = (\d+\.\d+\.\d+)$", config, re.M)
+    version = re.search(r"^MARKETING_VERSION = (\d+\.\d+(?:\.\d+)?)$", config, re.M)
     build = re.search(r"^CURRENT_PROJECT_VERSION = (\d+)$", config, re.M)
     if not version or not build:
-        raise SystemExit(f"Expected a three-part version and an integer build in {CONFIG}")
+        raise SystemExit(f"Expected a two- or three-part version and an integer build in {CONFIG}")
     return Release(tuple(map(int, version[1].split("."))), int(build[1]), fingerprint())
 
 
@@ -71,11 +76,11 @@ def prepare():
     previous, candidate = last_release(), current()
     if candidate == previous or candidate.follows(previous):
         return candidate
-    if candidate.version < previous.version or candidate.build < previous.build:
+    if candidate.version_key < previous.version_key or candidate.build < previous.build:
         raise SystemExit("Version or build went backwards. Check Config/Shared.xcconfig.")
     # Keep a deliberately selected higher version (e.g. a major release).
-    major, minor, patch = previous.version
-    version = max(candidate.version, (major, minor, patch + 1))
+    major, minor, patch = previous.version_key
+    version = candidate.version if candidate.version_key > previous.version_key else (major, minor, patch + 1)
     build = max(candidate.build, previous.build + 1)
     name = ".".join(map(str, version))
     config = CONFIG.read_text()

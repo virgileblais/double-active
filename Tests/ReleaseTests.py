@@ -72,6 +72,23 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             release.prepare()
 
+    def test_minor_release_keeps_its_name_then_advances_to_patch_one(self):
+        self.set_numbers("1.2", 10)
+        plan = release.prepare()
+        self.assertEqual((plan.name, plan.build), ("1.2", 11))
+        for bundle in (self.app, self.extension):
+            self.write_info(bundle, "1.2", 11)
+        release.verify(self.app, plan.row())
+        self.assertEqual(release.prepare(), plan)
+        release.verify(self.app)
+        self.code.write_text("second")
+        self.assertEqual(release.prepare()[:2], ((1, 2, 1), 12))
+
+    def test_zero_patch_is_not_a_new_version(self):
+        release.HISTORY.write_text("1.2\t11\tfirst\n1.2.0\t12\tsecond\n")
+        with self.assertRaises(SystemExit):
+            release.last_release()
+
     def test_change_during_compilation_cannot_be_recorded(self):
         stamp = release.prepare().row()
         self.code.write_text("changed mid-build")

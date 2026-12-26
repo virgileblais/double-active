@@ -67,7 +67,7 @@ make test-isolated test-waveform
 make dmg
 ```
 
-Every changed app gets a new version and a new build number. `make build` and `make dmg` advance the patch version and build together when the app sources, resources or project settings change. To select a larger version jump, set it in `Config/Shared.xcconfig` before building. Commit that file and [Releases.tsv](Releases.tsv) together. The [release history](Docs/Releases.md) identifies the source of each corrected installer.
+Every changed app gets a new version and a new build number. `make build` and `make dmg` advance the patch version and build together when the app sources, resources or project settings change. To select a larger version jump, set it in `Config/Shared.xcconfig` before building. A minor release such as `1.2` keeps that exact name and advances to `1.2.1` on the next change. Commit the configuration and [Releases.tsv](Releases.tsv) together. The [release history](Docs/Releases.md) identifies the source of each corrected installer.
 
 `make dmg` writes a universal disk image and updates `build/Double Active.dmg`. Repeating the command with unchanged inputs reuses the verified versioned installer. Local builds use ad hoc signatures. For distribution, sign the app, WidgetKit extension and helper with your Apple Developer team and notarize the release.
 
