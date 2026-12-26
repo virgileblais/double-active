@@ -34,7 +34,7 @@ private:
     std::array<Bands, 7> history{};
     Bands impact{};
     uint64_t tick = 0;
-    bool collecting = false;
+    double peakFraction = 0;
 
     void detect(const Bands& power);
     void remember();

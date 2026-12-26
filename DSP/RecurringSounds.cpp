@@ -38,15 +38,15 @@ void RecurringSounds::detect(const Bands& power) {
         peak += excess[i];
     }
 
-    // Ignore tiny filter tails. Merge adjacent windows so a single strike
-    // can never confirm itself simply by straddling a measurement boundary.
-    if (peak > total * 0.01) {
+    // Merge adjacent windows so a single strike cannot confirm itself
+    // simply by straddling a measurement boundary.
+    if (peak > 0) {
         for (int i = 0; i < DABandCount; ++i) impact[i] += excess[i];
-        collecting = true;
-    } else if (collecting) {
+        peakFraction = std::max(peakFraction, peak / total);
+    } else if (peakFraction > 0) {
         remember();
         impact = {};
-        collecting = false;
+        peakFraction = 0;
     }
 }
 
@@ -60,7 +60,10 @@ void RecurringSounds::remember() {
     }
     if (total == 0) return;
     for (double& band : impact) band /= total;
-    const double level = total / (total + 0.0004);
+    // A brief high-frequency clink can stand out in its own bands while a
+    // motor dominates the total energy. Reduce its share continuously.
+    const double prominence = peakFraction / (peakFraction + 0.01);
+    const double level = prominence * total / (total + 0.0004);
 
     Profile* best = nullptr;
     Profile* replace = &profiles.front();

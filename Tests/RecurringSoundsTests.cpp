@@ -95,6 +95,27 @@ void recognition() {
     assert(sparse.total() == active); // Before the next impact, not after.
 }
 
+double overMotor(double level) {
+    Series series;
+    for (int t = 0; t < 12 * second; ++t) {
+        auto measured = tone(2);
+        if (t % second == 0) measured[11] = level;
+        series.step(measured, tone(2, 1));
+        assert(series.mix[2] >= 0.64);
+    }
+    return series.mix[11];
+}
+
+void prominence() {
+    // Even when a motor has over 100 times the energy, a recurring clink
+    // can be prominent against the local background at high frequencies.
+    const double faint = overMotor(0.000001);
+    const double soft = overMotor(0.000018);
+    const double strong = overMotor(0.003);
+    assert(overMotor(0) == 0);
+    assert(faint < 0.01 && soft > 0.04 && strong > soft * 2);
+}
+
 void prevention() {
     Series shortRun, dryer;
     shortRun.repeat(6, 2 * second);
@@ -147,6 +168,7 @@ void competition() {
 int main() {
     isolated();
     recognition();
+    prominence();
     prevention();
     competition();
     std::cout << "PASS: isolated hits, similarity, slow and variable repetitions, active gap coverage, decay and competition\n";
