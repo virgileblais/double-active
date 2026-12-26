@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The window supplies the macOS material behind this translucent wash.
+// The popover supplies the macOS material behind this translucent wash.
 // The same colors stay in place when the meters switch on and off.
 struct Soundscape: View {
     @Environment(\.colorScheme) private var scheme
@@ -39,14 +39,5 @@ struct Soundscape: View {
             .init(red: 0.58, green: 0.91, blue: 1), .init(red: 0.74, green: 0.82, blue: 1), .init(red: 0.85, green: 0.69, blue: 1),
             .init(red: 0.86, green: 0.94, blue: 1), .white, .init(red: 0.96, green: 0.91, blue: 1),
         ]
-    }
-}
-
-struct AppArtwork: View {
-    var body: some View {
-        Image(nsImage: NSApp.applicationIconImage)
-            .resizable()
-            .frame(width: 124, height: 124)
-            .accessibilityHidden(true)
     }
 }

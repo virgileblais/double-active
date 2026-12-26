@@ -3,7 +3,6 @@ import Foundation
 struct Preferences: Equatable {
     var loudAudio = LoudAudio()
     var choseSystemAudio = false
-    var menuBar = true
 
     init(defaults: UserDefaults) {
         // An old masking-only gain is not a limit for music and other apps.
@@ -20,13 +19,11 @@ struct Preferences: Equatable {
         if let references = defaults.dictionary(forKey: "outputReferences") as? [String: Int] {
             loudAudio.references = references.filter { LoudAudio.references.contains($0.value) }
         }
-        menuBar = defaults.object(forKey: "menuBar") as? Bool ?? true
     }
 
     func save(to defaults: UserDefaults) {
         if choseSystemAudio { defaults.set(loudAudio.enabled, forKey: "reduceLoudAudio") }
         defaults.set(loudAudio.decibels, forKey: "reductionDBA")
         defaults.set(loudAudio.references, forKey: "outputReferences")
-        defaults.set(menuBar, forKey: "menuBar")
     }
 }

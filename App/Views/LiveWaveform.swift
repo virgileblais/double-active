@@ -24,7 +24,6 @@ struct LiveWaveform: View {
                     if let selection, let snapshot, active != nil {
                         WaveformReadout(snapshot: snapshot, selection: selection, differentiate: differentiate)
                             .allowsHitTesting(false)
-                            .offset(y: -20)
                     }
                 }
                 .contentShape(Rectangle())
@@ -104,6 +103,7 @@ struct WaveformReadout: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
         .glassEffect(.regular, in: .capsule)
+        .offset(y: -12)
         .accessibilityHidden(true)
     }
 

@@ -82,9 +82,10 @@ private struct GuideCard: View {
     let systemAudio: Bool
     var body: some View {
         VStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage)
+            Image(.doubleActiveIcon)
                 .resizable()
                 .frame(width: 70, height: 70)
+                .accessibilityLabel("Double Active application")
                 .onDrag { NSItemProvider(object: Bundle.main.bundleURL as NSURL) }
             Text("Double Active").font(.title3.bold())
             Text(systemAudio

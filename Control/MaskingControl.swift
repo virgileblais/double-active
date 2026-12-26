@@ -10,7 +10,7 @@ struct MaskingControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.virgileblais.DoubleActive.masking") {
             ControlWidgetButton(action: ToggleMaskingIntent()) {
-                Label("Double Active", systemImage: "waveform")
+                Label("Double Active", image: .doubleActiveControl)
             }
         }
         .displayName("Double Active")

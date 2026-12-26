@@ -148,7 +148,7 @@ final class Player {
     }
 
     // Keep this task separate from microphone monitoring. Closing the player
-    // window or pausing masking must leave the rest of the Mac's audio alone.
+    // popover or pausing masking must leave the rest of the Mac's audio alone.
     func refreshReduction() {
         guard observingOutput else { return }
         reductionTask?.cancel()

@@ -1,0 +1,22 @@
+{
+  "images" : [
+    { "filename" : "Logo.svg", "idiom" : "mac" },
+    {
+      "appearances" : [
+        { "appearance" : "contrast", "value" : "high" }
+      ],
+      "filename" : "Logo Black.svg",
+      "idiom" : "mac"
+    },
+    {
+      "appearances" : [
+        { "appearance" : "luminosity", "value" : "dark" },
+        { "appearance" : "contrast", "value" : "high" }
+      ],
+      "filename" : "Logo White.svg",
+      "idiom" : "mac"
+    }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 },
+  "properties" : { "preserves-vector-representation" : true, "template-rendering-intent" : "original" }
+}

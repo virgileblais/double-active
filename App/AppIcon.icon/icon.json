@@ -5,12 +5,12 @@
   ],
   "groups": [
     {
-      "name": "Waveform",
+      "name": "Double Active",
       "layers": [
         {
-          "name": "Program Control",
-          "image-name": "Program-Control.svg",
-          "position": { "scale": 0.77283, "translation-in-points": [0, 0] },
+          "name": "Logo",
+          "image-name": "Logo.svg",
+          "position": { "scale": 0.7728301886792453, "translation-in-points": [0, 0] },
           "glass": false,
           "fill-specializations": [
             { "appearance": "tinted", "value": { "solid": "extended-srgb:1.0,1.0,1.0,1.0" } }

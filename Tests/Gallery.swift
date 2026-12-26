@@ -53,7 +53,6 @@ struct Gallery {
     static func main() async throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
-        app.applicationIconImage = NSImage(contentsOfFile: ".build/Icon.png")
         let suite = "Gallery.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -63,12 +62,13 @@ struct Gallery {
         // An initial AppKit window loads the system glass materials for
         // ImageRenderer, which otherwise omits every glass control.
         try render("General", GeneralSettings(player: player).frame(width: 470, height: 440), dark: false)
-        try setup("Setup", SetupView(player: player))
-        try setup("SetupLight", SetupView(player: player), dark: false)
+        try setup("Setup", player)
+        try setup("SetupLight", player, dark: false)
         let denied = Player(defaults: defaults, currentRoute: { route }, authorization: { .denied })
-        try setup("Denied", SetupView(player: denied))
+        try setup("Denied", denied)
+        try setup("DeniedLight", denied, dark: false)
         let ready = Player(defaults: defaults, audio: PreviewAudio(), currentRoute: { route }, authorization: { .authorized })
-        try setup("AudioSetup", SystemAudioSetup(player: ready))
+        try setup("AudioSetup", ready)
         ready.setReductionEnabled(true)
         ready.observeOutput()
         try renderPlayer("Player", player: ready)
@@ -103,17 +103,17 @@ struct Gallery {
             try await Task.sleep(for: .milliseconds(5))
         }
         precondition(unavailable.reduction == .unavailable)
-        try setup("AudioDenied", SystemAudioSetup(player: unavailable))
+        try setup("AudioDenied", unavailable)
         try render("SoundDenied", SoundSettings(player: unavailable).frame(width: 470, height: 440), dark: false)
-        try setup("Restricted", SetupView(player: Player(
+        try setup("Restricted", Player(
             defaults: defaults, currentRoute: { route }, authorization: { .restricted }
-        )))
+        ))
     }
 
     @MainActor
-    static func setup(_ name: String, _ view: some View, dark: Bool = true) throws {
-        let content = view.frame(width: PlayerSize.width, height: PlayerSize.setupHeight)
-            .background(Soundscape())
+    static func setup(_ name: String, _ player: Player, dark: Bool = true) throws {
+        precondition(player.needsSetup)
+        let content = PlayerPanel(player: player, playback: EmptyView(), openSettings: {})
             .background(.windowBackground)
         try renderContent(name, content, dark: dark)
     }
@@ -128,13 +128,12 @@ struct Gallery {
                 .overlay(alignment: .top) {
                     if let snapshot, let selection {
                         WaveformReadout(snapshot: snapshot, selection: selection, differentiate: true)
-                            .offset(y: -20)
                     }
                 }
         }
-        .background(Soundscape())
-        .background(.windowBackground)
-        try renderContent(name, view, dark: dark)
+        let panel = PlayerPanel(player: player, playback: view, openSettings: {})
+            .background(.windowBackground)
+        try renderContent(name, panel, dark: dark)
     }
 
     @MainActor

@@ -7,7 +7,11 @@ struct SetupView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            AppArtwork()
+            Image(blocked ? .doubleActiveIcon : .doubleActiveLogo)
+                .resizable()
+                .scaledToFit()
+                .frame(width: blocked ? 124 : 156, height: 124)
+                .accessibilityHidden(true)
             Text(blocked ? "Microphone access is off" : "Mask the noise around you")
                 .font(.system(size: 26, weight: .semibold, design: .rounded))
             Text(explanation)
