@@ -32,23 +32,13 @@ actor AudioService {
             // Opening the headset mic can switch the Bluetooth profile. Establish
             // capture before playback so we start against the resulting route.
             try startInput(mic, signal: signal)
-            try Task.checkCancellation()
-            guard AudioRoute.current() == route else { throw AudioError.routeChanged }
-            try await output.attach(signal, to: device)
-
-            // A successful start can still leave a driver stalled. Stay muted
-            // until both devices are delivering buffers on this exact route.
-            for _ in 0..<125 {
-                if signal.inputFrames > 0 && signal.outputFrames > 0 { break }
-                try await Task.sleep(for: .milliseconds(20))
+            try await StreamStartup.connect(signal, route: route) { [output] reopening in
+                try await output.attach(signal, to: device, reopening: reopening)
             }
-            try Task.checkCancellation()
-            guard AudioRoute.current() == route else { throw AudioError.routeChanged }
-            guard signal.inputFrames > 0 else { throw AudioError.inputStopped }
-            guard signal.outputFrames > 0 else { throw AudioError.outputUnavailable }
             return signal
         } catch {
-            await stop()
+            // This attempt never unmuted, so there is no fade to drain.
+            await stop(fade: false)
             throw error
         }
     }
@@ -87,11 +77,65 @@ actor AudioService {
     }
 
     func stop() async {
+        await stop(fade: true)
+    }
+
+    private func stop(fade: Bool) async {
         await output.setPlaying(false)
         input?.stopRunning()
-        if input != nil { try? await Task.sleep(for: .milliseconds(90)) }
+        if fade && input != nil { try? await Task.sleep(for: .milliseconds(90)) }
         await output.detach()
         input = nil
         sink = nil
+    }
+}
+
+// Starting the microphone can move a Bluetooth headset from stereo to
+// duplex while AudioDeviceStart is in flight. Keep capture alive through
+// that change. Releasing it would switch the headset back to stereo.
+enum StreamStartup {
+    static func connect(
+        _ signal: MaskingSignal, route: AudioRoute,
+        currentRoute: @Sendable () -> AudioRoute = AudioRoute.current,
+        attach: @Sendable (_ reopening: Bool) async throws -> Void
+    ) async throws {
+        let headset = route.input?.bluetooth == true && route.output?.bluetooth == true
+        func checkRoute() throws {
+            try Task.checkCancellation()
+            guard currentRoute() == route else { throw AudioError.routeChanged }
+        }
+
+        try checkRoute()
+        var reopened = false
+        do {
+            try await attach(false)
+        } catch let error as AudioError {
+            guard headset else { throw error }
+            // A transient format mismatch during the handoff can also
+            // reject the initial start outright. Retry the output just once.
+            try await Task.sleep(for: .milliseconds(40))
+            try checkRoute()
+            try await attach(true)
+            reopened = true
+        }
+
+        let started = ContinuousClock.now
+        while signal.inputFrames == 0 || signal.outputFrames == 0 {
+            try Task.checkCancellation()
+            let elapsed = started.duration(to: .now)
+            if elapsed >= .milliseconds(2500) { break }
+            if headset, !reopened, signal.inputFrames > 0, signal.outputFrames == 0,
+               elapsed >= .milliseconds(120) {
+                try checkRoute()
+                try await attach(true)
+                reopened = true
+                continue
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        // No retry may make the source audible before both streams work.
+        try checkRoute()
+        guard signal.inputFrames > 0 else { throw AudioError.inputStopped }
+        guard signal.outputFrames > 0 else { throw AudioError.outputUnavailable }
     }
 }

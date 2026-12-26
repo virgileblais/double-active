@@ -4,13 +4,14 @@ test: test-isolated .build/ShortcutTests
 	.build/ShortcutTests
 
 # No visible windows, global shortcut registration, microphone or output device access.
-test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/QuickMenuTests
+test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/StreamStartupTests .build/PlayerTests .build/QuickMenuTests
 	.build/OutputMixTests
 	.build/LoudnessTests
 	.build/WaveformTests
 	.build/RouteTests
 	.build/MaskerTests
 	.build/EngineTests
+	.build/StreamStartupTests
 	.build/PlayerTests
 	.build/QuickMenuTests
 
@@ -53,6 +54,9 @@ DSP_OBJECTS = .build/Masker.o .build/Loudness.o .build/OutputMix.o
 	xcrun swiftc $(SWIFT_FLAGS) $^ -o $@
 
 .build/EngineTests: Tests/EngineTests.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
+	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
+
+.build/StreamStartupTests: Tests/StreamStartupTests.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
 .build/PlayerTests: Tests/PlayerTests.swift $(AUDIO_SOURCES) $(wildcard App/Model/*.swift) $(DSP_OBJECTS)
