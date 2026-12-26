@@ -93,7 +93,9 @@ build:
 debug:
 	$(XCODEBUILD) -configuration Debug build
 
-GALLERY_CATALOG = xcrun actool App/Assets.xcassets --compile .build --platform macosx --target-device mac --minimum-deployment-target 26.0 --warnings --notices --output-format human-readable-text
+# The asset compiler can reuse a service from another working directory.
+# Bind both the catalog and all generated files to the current checkout.
+GALLERY_CATALOG = xcrun actool "$(CURDIR)/App/Assets.xcassets" --compile "$(CURDIR)/.build" --platform macosx --target-device mac --minimum-deployment-target 26.0 --warnings --notices --output-format human-readable-text
 ICON_COMPOSER = "$(shell xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" App/AppIcon.icon --export-image --platform macOS --width 512 --height 512 --scale 1
 
 .PHONY: gallery
@@ -105,7 +107,7 @@ gallery: .build/Gallery
 
 .build/GalleryAssets.swift: $(wildcard App/Assets.xcassets/*/Contents.json) Makefile
 	mkdir -p .build
-	$(GALLERY_CATALOG) --bundle-identifier com.virgileblais.DoubleActive --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols $@ --generate-objc-asset-symbols .build/GalleryAssets.h --generate-asset-symbol-index .build/GalleryAssets.plist
+	$(GALLERY_CATALOG) --bundle-identifier com.virgileblais.DoubleActive --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols "$(CURDIR)/$@" --generate-objc-asset-symbols "$(CURDIR)/.build/GalleryAssets.h" --generate-asset-symbol-index "$(CURDIR)/.build/GalleryAssets.plist"
 
 .build/Gallery: Tests/Gallery.swift .build/GalleryAssets.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
