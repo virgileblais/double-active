@@ -2,6 +2,33 @@ import AVFoundation
 import ServiceManagement
 import SwiftUI
 
+// Settings is the only window scene. Playback and setup live in the status popover.
+struct MenuBarScene: Scene {
+    let menuBar: MenuBarController
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some Scene {
+        let player = menuBar.player
+        Settings {
+            SettingsView(player: player)
+        }
+        .restorationBehavior(.disabled)
+        .onChange(of: menuBar.settingsRequested) {
+            guard menuBar.settingsRequested else { return }
+            menuBar.settingsRequested = false
+            openSettings()
+        }
+        .onChange(of: player.requested) { menuBar.updateIcon() }
+        .commands {
+            CommandMenu("Sound") {
+                Button(player.requested ? "Pause Masking" : "Play Masking") { player.toggle() }
+                    .disabled(player.needsSetup)
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
     @Bindable var player: Player
     @State private var tab = 0
