@@ -39,7 +39,7 @@ struct PlayerLayout<Artwork: View>: View, Animatable {
         ZStack {
             artwork()
                 .frame(maxWidth: .infinity)
-                .frame(height: 166)
+                .frame(height: Waveform.height)
                 .scaleEffect(x: 1, y: reduceMotion ? 1 : max(0.01, reveal))
                 .opacity(reveal)
                 .offset(y: -53)

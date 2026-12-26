@@ -128,7 +128,6 @@ struct Gallery {
                 .overlay(alignment: .top) {
                     if let snapshot, let selection {
                         WaveformReadout(snapshot: snapshot, selection: selection, differentiate: true)
-                            .offset(y: -20)
                     }
                 }
         }
