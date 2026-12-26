@@ -139,7 +139,7 @@ struct DAMasker {
         resetMeter();
         // A slow second stage runs at the output sample rate, with each voice
         // limited to 1 dB per second before common power normalization.
-        gainStep = -std::expm1(-1 / (rate * 5));
+        gainStep = -std::expm1(-1 / (rate * audio::voiceSeconds));
         slew = std::expm1(std::log(10.0) / (20 * rate));
         float total = 0;
         for (int i = 0; i < count; i++) {
@@ -200,7 +200,7 @@ struct DAMasker {
         recurring.blend(weights);
         // Smooth normalized shares, not raw power. A loud sound has bounded
         // influence and can't drown out the next several seconds of input.
-        const double step = -std::expm1(-windowFrames / (4 * inputRate));
+        const double step = -std::expm1(-windowFrames / (audio::spectrumSeconds * inputRate));
         for (int i = 0; i < count; i++) {
             double weight = 0.72 * weights[i];
             if (i > 0) weight += 0.14 * weights[i - 1];

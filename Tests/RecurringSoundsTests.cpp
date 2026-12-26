@@ -83,6 +83,31 @@ void fastAndRinging() {
     assert(rings[10] > 0.1);
 }
 
+void runsOfTaps() {
+    // Six taps at 80 ms spacing, then a four-second lull. The interval
+    // within a run must not determine when the next run becomes exposed.
+    Series footsteps;
+    auto run = [&] {
+        for (int i = 0; i < 48; ++i) {
+            footsteps.tracker.observe(i % 8 == 0 ? tone(12) : Bands{});
+        }
+        footsteps.quiet(4); // complete the final tap
+    };
+    run();
+    const double burst = footsteps.total();
+    footsteps.quiet(4 * second);
+    const double firstGap = footsteps.total();
+    assert(burst > 0 && firstGap > 0.60 * burst);
+    for (int i = 0; i < 8; ++i) {
+        run();
+        footsteps.quiet(4 * second);
+    }
+    const double familiarGap = footsteps.total();
+    assert(familiarGap > 1.2 * firstGap);
+    footsteps.quiet(120 * second);
+    assert(footsteps.total() < 0.03 * familiarGap);
+}
+
 double pair(const Bands& secondHit, int gap) {
     Series series;
     series.strike(tone(11));
@@ -187,6 +212,7 @@ void competition() {
 int main() {
     isolated();
     fastAndRinging();
+    runsOfTaps();
     recognition();
     prominence();
     prevention();
