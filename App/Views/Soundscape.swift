@@ -41,12 +41,3 @@ struct Soundscape: View {
         ]
     }
 }
-
-struct AppArtwork: View {
-    var body: some View {
-        Image(nsImage: NSApp.applicationIconImage)
-            .resizable()
-            .frame(width: 124, height: 124)
-            .accessibilityHidden(true)
-    }
-}

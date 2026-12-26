@@ -1,12 +1,12 @@
 {
   "images" : [
     {
-      "filename" : "ProgramControlStatusTemplate.png",
+      "filename" : "Status Icon Active.png",
       "idiom" : "mac",
       "scale" : "1x"
     },
     {
-      "filename" : "ProgramControlStatusTemplate@2x.png",
+      "filename" : "Status Icon Active@2x.png",
       "idiom" : "mac",
       "scale" : "2x"
     }

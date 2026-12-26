@@ -53,7 +53,6 @@ struct Gallery {
     static func main() async throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
-        app.applicationIconImage = NSImage(contentsOfFile: ".build/Icon.png")
         let suite = "Gallery.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -67,6 +66,7 @@ struct Gallery {
         try setup("SetupLight", SetupView(player: player), dark: false)
         let denied = Player(defaults: defaults, currentRoute: { route }, authorization: { .denied })
         try setup("Denied", SetupView(player: denied))
+        try setup("DeniedLight", SetupView(player: denied), dark: false)
         let ready = Player(defaults: defaults, audio: PreviewAudio(), currentRoute: { route }, authorization: { .authorized })
         try setup("AudioSetup", SystemAudioSetup(player: ready))
         ready.setReductionEnabled(true)
