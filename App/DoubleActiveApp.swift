@@ -5,6 +5,16 @@ struct DoubleActiveApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var player = Player.shared
 
+    // MenuBarExtra uses the native image's scale representations and accessibility description.
+    private var statusIcon: NSImage {
+        let active = player.requested
+        let icon = NSImage(resource: active ? .statusActive : .statusPaused)
+        icon.accessibilityDescription = active
+            ? String(localized: "Double Active, masking on")
+            : String(localized: "Double Active, masking paused")
+        return icon
+    }
+
     var body: some Scene {
         @Bindable var player = player
         Window("Double Active", id: "main") {
@@ -27,7 +37,7 @@ struct DoubleActiveApp: App {
         MenuBarExtra(isInserted: $player.preferences.menuBar) {
             QuickMenu(player: player)
         } label: {
-            Label("Double Active", systemImage: player.requested ? "waveform.circle.fill" : "waveform.circle")
+            Image(nsImage: statusIcon)
         }
 
         Settings {
