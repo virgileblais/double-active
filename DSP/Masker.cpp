@@ -95,7 +95,9 @@ struct AnalysisBand {
         // A syllable can span several measurements and flow straight into
         // the next one. Measure how far the median rose above a local lull.
         // A single short impulse cannot raise the median by itself.
-        const double valley = std::max(audio::powerFloor, sorted[0]);
+        // The multi-band agreement check allows a lower local floor for
+        // soft changing sounds without changing the steady noise estimate.
+        const double valley = std::max(audio::powerFloor / 8, sorted[0]);
         return {sorted[2], std::max(0.0, sorted[2] - 5 * valley)};
     }
 };

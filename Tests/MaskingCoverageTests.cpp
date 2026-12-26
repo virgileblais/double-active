@@ -94,7 +94,8 @@ struct Room {
     }
 };
 
-void check(const char* name, Source source, int rate, bool motor, int low, int high) {
+void check(const char* name, Source source, int rate, bool motor, int low, int high,
+           double minimum, double amplitude = 1) {
     auto* masker = DACreate(rate, 1289);
     auto* mix = DAOutputCreate(rate, 1, 0, DAOutputReducing);
     assert(masker && mix);
@@ -116,7 +117,7 @@ void check(const char* name, Source source, int rate, bool motor, int low, int h
             const double t = double(b * frames + i) / rate;
             const double hum = 0.04 * std::sin(tau * 125 * t) + 0.01 * std::sin(tau * 250 * t);
             const double background = (motor ? hum : 0) + 0.00032 * room.noise(room.random);
-            input[i] = background + room.foreground(source, t);
+            input[i] = background + amplitude * room.foreground(source, t);
         }
         DAAnalyze(masker, input, frames, 1, rate);
         assert(DAOutputRender(0, nullptr, &in, nullptr, &out, nullptr, mix) == noErr);
@@ -147,15 +148,16 @@ void check(const char* name, Source source, int rate, bool motor, int low, int h
     // that disappears before it can reach the speakers.
     assert(early.fraction() > before.fraction() + 0.01);
     assert(active.fraction() > 1.8 * before.fraction());
-    assert(active.fraction() > (motor && source != Source::syllables ? 0.30 : 0.55));
+    assert(active.fraction() > minimum);
     assert(gap.fraction() > 0.8 * active.fraction());
 }
 } // namespace
 
 int main() {
-    check("Rapid clicks over motor", Source::taps, 24000, true, 1200, 9000);
-    check("Rapid clicks in quiet", Source::taps, 16000, false, 1200, 7400);
-    check("Ringing clanks", Source::clanks, 24000, true, 840, 6700);
-    check("Changing syllables", Source::syllables, 24000, true, 400, 3500);
+    check("Rapid clicks over motor", Source::taps, 24000, true, 1200, 9000, 0.30);
+    check("Clicks 20 dB softer", Source::taps, 24000, true, 1200, 9000, 0.20, 0.1);
+    check("Rapid clicks in quiet", Source::taps, 16000, false, 1200, 7400, 0.55);
+    check("Ringing clanks", Source::clanks, 24000, true, 840, 6700, 0.30);
+    check("Changing syllables", Source::syllables, 24000, true, 400, 3500, 0.55);
     std::puts("PASS: final mono masking coverage, early response, gap retention and unchanged RMS");
 }

@@ -6,8 +6,7 @@
 namespace audio {
 namespace {
 
-// Use the same floor and compression as the sustained spectrum. Require
-// a local rise of roughly 9 dB on both flanks to isolate a brief impact.
+// Require a local rise of roughly 9 dB on both flanks of a brief impact.
 constexpr double contrast = 8;
 constexpr double minimumOverlap = 0.55;
 constexpr double maxFraction = 0.72;
@@ -45,7 +44,10 @@ void RecurringSounds::observe(const Bands& power) {
             after = std::min(mean(11, 3), mean(0, 3));
         }
         // Require contrast on both sides to exclude sustained on/off edges.
-        const double background = std::max({before, after, powerFloor});
+        // A short high-frequency click can be clear above the local noise
+        // even when its peak is near the floor of the sustained path.
+        const double floor = i < 7 ? powerFloor : powerFloor / 16;
+        const double background = std::max({before, after, floor});
         excess[i] = std::max(0.0, observed - contrast * background);
         peak += excess[i];
     }
@@ -71,11 +73,18 @@ void RecurringSounds::remember() {
         total += band;
     }
     if (total == 0) return;
-    for (double& band : impact) band /= total;
+    double concentration = 0;
+    for (double& band : impact) {
+        band /= total;
+        concentration += band * band;
+    }
     // Excess already excludes the local background. Do not penalize a
     // high click because a much louder motor occupies unrelated bands.
-    // The soft knee instead discounts barely measurable excess.
-    constexpr double knee = 0.0011;
+    // Matching rises across several bands support a quieter event. Keep
+    // the original knee for one band and cap this credit at four equally
+    // strong bands so broadband hiss cannot earn unlimited sensitivity.
+    const double support = std::min(4.0, 1 / concentration);
+    const double knee = 0.0011 / (support * std::sqrt(support));
     const double level = total * total / (total * total + knee * knee);
 
     Profile* best = nullptr;
