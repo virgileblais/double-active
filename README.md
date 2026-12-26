@@ -1,6 +1,6 @@
 # <img src="Branding/Logos/Logo.svg" width="44" alt=""> Double Active
 
-Double Active lives in the menu bar on macOS 26 and later. It has no Dock icon. Its adaptive masker listens for steady sounds and recurring impacts, then slowly reshapes 16 bands of stereo noise. **Reduce Loud Audio** works independently on playback from apps using your selected output, including while the masker is paused.
+Double Active lives in the menu bar on macOS 26 and later. It has no Dock icon. Its adaptive masker listens for steady sounds, recurring impacts and changing sounds such as speech, then slowly reshapes 16 bands of stereo noise. **Reduce Loud Audio** works independently on playback from apps using your selected output, including while the masker is paused.
 
 <img src="Docs/Player.png" width="328" alt="Double Active playing on AirPods Max in a portrait panel. The turquoise ambient trace and violet masking mix share a fixed frequency scale.">
 
@@ -15,9 +15,11 @@ The Mac’s volume keys and Control Center set playback volume. Click the icon a
 
 ### Recurring sounds
 
-When a dryer runs, Double Active can follow both the motor and the clank of a buckle. A single clank leaves a temporary frequency profile. As similar sounds recur, Double Active gradually gives those frequencies more of the existing mix. The masking stays in place between clanks, including during pauses in a familiar pattern.
+Double Active keeps some noise spread across frequencies so there’s already coverage when a sound first appears. As a dryer buckle clanks, similar strikes gradually earn a larger share of the mix alongside the motor. For quick taps such as a dog’s nails on a hard floor, the app learns both the spacing of individual taps and the longer gaps between runs.
 
-The timing and history of each pattern determine how long its influence lasts. There’s no fixed expiration time. The app learns automatically while you play and keeps only band measurements and timing in memory. Ending the masking session clears that history.
+Speech changes from one syllable to the next. Double Active looks for groups of frequencies whose levels change together, so the same word or pitch needn’t repeat. It never transcribes speech. Only frequency measurements and timing are kept for pattern matching. Each pattern’s history determines how long its influence lasts. Ending the masking session clears that history.
+
+Masking adds sound to make outside noises less distinct. It cannot cancel sounds that reach your ears directly. Sharp impacts and nearby voices can remain audible, especially when they’re louder than the masking sound or the microphone picks up very little of them.
 
 ### Read the waveform
 
@@ -84,7 +86,7 @@ Every changed app gets a new version and a new build number. `make build` and `m
 | `make debug` | Build for the current Mac with debugging enabled. |
 | `make test-release` | Check version and build increments, retries, duplicate detection and extension metadata in a temporary project. |
 | `make test-startup` | Exercise the player offscreen during slow device discovery and simulate Bluetooth format changes using in-memory audio buffers. |
-| `make test-masking` | Test steady noise, recurring impacts, gaps, smoothness and stereo output levels using simulated audio. |
+| `make test-masking` | Test steady tones, recurring impacts, syllable changes, gaps and smoothness. Measure the final mono headset mix with an independent FFT at 16 and 24 kHz and check stereo playback at 48 kHz. |
 | `make test-branding` | Compare the app and Control Center resources with the [original artwork](Branding), including both menu bar states at 1× and 2×. |
 | `make test-isolated` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback, the menu switch and versioning without showing windows or registering shortcuts. |
 | `make test` | Run the isolated suite plus a temporary system shortcut registration test. |
@@ -100,9 +102,11 @@ Every changed app gets a new version and a new build number. `make build` and `m
 
 A serial AVFoundation capture delegate converts incoming PCM to floating-point mono at the source rate. Two cascaded bandpass filters measure each supported band from 62.5 Hz to 11.3 kHz. The steady sound estimate uses the median of five 50 ms measurements per band.
 
-The impact detector compares each measurement with the background on either side and groups adjacent peaks into one event. It tracks up to 16 spectral profiles. Matching uses the overlap of normalized band distributions so similar strikes can vary in level. Close repetitions build confidence quickly. Consistent timing also establishes slower patterns. Active coverage continues through the expected next occurrence and decays gradually according to missed intervals and the duration supported by prior matches.
+The impact detector reads 10 ms slices before steady averaging. Above 500 Hz it checks both short and longer gaps around each peak, which lets it separate close taps and capture ringing strikes. Lower bands use longer averages to avoid interpreting normal bass fluctuations as impacts. The detector groups adjacent peaks, keeps the strongest slice per band and compares the relative distribution against up to 16 profiles. Repeated peaks across several bands can qualify at lower levels.
 
-Recurring sounds can share up to 36% of the adaptive mix. Both estimates pass through the same neighboring-band interpolation and four-second smoothing stage before synthesis. The target RMS stays constant.
+Each profile tracks similarity, repetition rate, gaps between runs and supported duration. A confident burst keeps contributing while the slow mix catches up. Its influence fades as expected returns are missed. There’s no fixed expiration time. The share available to recurring impacts ranges from a maximum of 36% for a single dominant steady band to 72% in quiet. A separate estimate compares each band’s median with its recent low point and gives extra weight to groups of changing bands.
+
+All estimates pass through neighboring-band interpolation and a four-second smoothing stage before synthesis. When one band dominates, the renderer retains a larger broadband reserve. Changes redistribute power at the same target RMS.
 
 The output runs at the current device rate. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The audio renderer uses no locks or heap allocations. The waveform uses the 1.0.0 drawing, with 33 strands per ribbon and 140 steps across the player. Each measured band has a fixed position. A raised cosine spreads its influence smoothly to either side of that position. Identical measurements produce identical frames. When the player is hidden, the second filter bank stops metering the generated mix.
 
