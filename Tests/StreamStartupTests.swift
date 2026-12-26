@@ -17,6 +17,22 @@ struct StreamStartupTests {
         _ = DARender(signal.state, &left, &right, 1)
     }
 
+    // Replay a stereo-to-mono handoff through the same output callback
+    // used on the hardware. The first mix still expects two channels.
+    static func renderHeadset(_ signal: MaskingSignal, reopening: Bool) {
+        let mix = DAOutputCreate(reopening ? 24_000 : 48_000, reopening ? 1 : 2, 0, DAOutputDirect)!
+        defer { DAOutputDestroy(mix) }
+        DAOutputSetMasker(mix, signal.state)
+        var sample: Float = 1
+        withUnsafeMutablePointer(to: &sample) { pointer in
+            let mono = AudioBuffer(mNumberChannels: 1, mDataByteSize: 4, mData: pointer)
+            var buffers = AudioBufferList(mNumberBuffers: 1, mBuffers: mono)
+            let status = DAOutputRender(0, nil, nil, nil, &buffers, nil, UnsafeMutableRawPointer(mix))
+            precondition(status == noErr && DAOutputInvalid(mix) == !reopening)
+        }
+        precondition(sample == 0 && DAOutputMaskGain(mix) == 0)
+    }
+
     static func main() async throws {
         let headset = AudioEndpoint(id: 1, uid: "test", name: "Headset", transport: kAudioDeviceTransportTypeBluetooth)
         let speaker = AudioEndpoint(id: 2, uid: "other", name: "Speakers", transport: 0)
@@ -38,7 +54,7 @@ struct StreamStartupTests {
         let began = ContinuousClock.now
         try await StreamStartup.connect(switched, route: route, currentRoute: { route }) { reopening in
             attempts.withLock { $0.append(reopening) }
-            if reopening { render(switched) }
+            renderHeadset(switched, reopening: reopening)
         }
         let recovery = began.duration(to: .now)
         precondition(recovery < .seconds(1) && attempts.withLock { $0 == [false, true] })
@@ -46,9 +62,22 @@ struct StreamStartupTests {
 
         let rejected = try MaskingSignal()
         try await StreamStartup.connect(rejected, route: route, currentRoute: { route }) { reopening in
-            guard reopening else { throw AudioError.routeChanged }
+            guard reopening else {
+                throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioHardwareBadStreamError))
+            }
             input(rejected)
             render(rejected)
+        }
+
+        let failures = Mutex(0)
+        do {
+            try await StreamStartup.connect(try MaskingSignal(), route: route, currentRoute: { route }) { _ in
+                failures.withLock { $0 += 1 }
+                throw AudioError.unsupportedFormat
+            }
+            preconditionFailure("Accepted a permanently unsupported format")
+        } catch AudioError.unsupportedFormat {
+            precondition(failures.withLock { $0 == 2 })
         }
 
         let selection = Mutex(route)
@@ -77,7 +106,10 @@ struct StreamStartupTests {
                 render(silent)
             }
         }
-        while silent.outputFrames == 0 { await Task.yield() }
+        for _ in 0..<500 where silent.outputFrames == 0 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(silent.outputFrames > 0)
         waiting.cancel()
         do {
             try await waiting.value

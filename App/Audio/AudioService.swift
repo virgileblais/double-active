@@ -109,10 +109,10 @@ enum StreamStartup {
         var reopened = false
         do {
             try await attach(false)
-        } catch let error as AudioError {
-            guard headset else { throw error }
-            // A transient format mismatch during the handoff can also
-            // reject the initial start outright. Retry the output just once.
+        } catch {
+            // Format reads can throw a native Core Audio error before the
+            // output path is constructed. Only retry on the same headset.
+            guard headset, !(error is CancellationError) else { throw error }
             try await Task.sleep(for: .milliseconds(40))
             try checkRoute()
             try await attach(true)
