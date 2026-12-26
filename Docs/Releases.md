@@ -1,0 +1,21 @@
+# Double Active release history
+
+Each row identifies one app revision. The version and build apply to both the app and the Control Center extension.
+
+| Version | Build | Source revision | Change |
+| --- | ---: | --- | --- |
+| 1.1.7 | 10 | `157e76aff08c` | Original waveform driven by measured frequency bands |
+| 1.1.6 | 9 | `5026103739b3` | Menu bar icon |
+| 1.1.5 | 8 | `93ad3735992d` | App icon |
+| 1.1.4 | 7 | `2ba1d6c1ba9b` | Reduce Loud Audio and player transitions |
+| 1.1.3 | 6 | `e5fd2c23abd7` | Live waveform |
+| 1.1.0 | 2 | `c598c7f14d87` | Adaptive playback and device routing |
+| 1.0.0 | 1 | `2ef4dd7ed4e1` | Initial release |
+
+## Numbering correction
+
+The original live waveform shared 1.1.0 (2) with the preceding release. Reduce Loud Audio then shipped as 1.1.0 (3). The icon and waveform updates also shared 1.1.1 (4). An interim waveform installer used 1.1.2 (5).
+
+The corrected series keeps the first two assignments. It retires builds 3–5 and versions 1.1.1 and 1.1.2 to avoid assigning those numbers to different software. The subsequent revisions were rebuilt in source order starting at 1.1.3 (6). Existing installations retain their original metadata until updated.
+
+Each local Git tag, such as `v1.1.3`, includes the corrected build settings. The source revisions above identify the app code before renumbering. [Releases.tsv](../Releases.tsv) records a SHA-256 digest of each revision’s app inputs, excluding the two release numbers. The release check compares those inputs before and after compilation.
