@@ -1,4 +1,4 @@
-# Double Active
+# <img src="Branding/Logos/Logo.svg" width="44" alt=""> Double Active
 
 Double Active is a native macOS 26+ app. Its adaptive masker listens for sustained sounds and slowly reshapes 16 bands of stereo noise. **Reduce Loud Audio** works independently on playback from apps using your selected output, including while the masker is paused.
 
@@ -52,6 +52,7 @@ If system audio verification fails, choose **Open Privacy Settings**, allow Doub
 ### Quick access
 
 - In **Settings → General**, set a global play/pause shortcut, show the menu bar control or open the app at login. The shortcut works while Double Active is running and needs no Accessibility or Input Monitoring permission.
+- The upper wave of the menu bar icon dims when masking is paused.
 - In [Control Center](https://support.apple.com/guide/mac-help/quickly-change-settings-with-control-center-mchlc9d0e1f2/mac), click **Edit Controls** and drag **Double Active** into place. The same action appears in Shortcuts as **Play or Pause Masking**.
 
 ## Build and test
@@ -74,6 +75,7 @@ Every changed app gets a new version and a new build number. `make build` and `m
 | `make build` | Build the app, WidgetKit extension and muted output probe for Apple silicon and Intel. |
 | `make debug` | Build for the current Mac with debugging enabled. |
 | `make test-release` | Check version and build increments, retries, duplicate detection and extension metadata in a temporary project. |
+| `make test-branding` | Compare the app and Control Center resources with the [original artwork](Branding), including both menu bar states at 1× and 2×. |
 | `make test` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback transitions and shortcut registration using simulated inputs. |
 | `make test-waveform` | Check the rendered peaks at 1× and 2×, fades, silence, accessibility marks and simulated tones at all 16 frequencies plus a simultaneous 125 Hz and 4 kHz pair. |
 | `make test-output` | Check device pairing, prepare an unstarted tap and exercise two silent output streams without capturing audio. |

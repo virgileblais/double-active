@@ -103,8 +103,15 @@ test-output: .build/OutputTests
 .build/OutputTests: Tests/OutputTests.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
-.PHONY: dmg
-dmg: build
+.build/BrandingTests: Tests/BrandingTests.swift
+	mkdir -p .build
+	xcrun swiftc $(SWIFT_FLAGS) -parse-as-library $< -o $@
+
+.PHONY: test-branding dmg
+test-branding: build .build/BrandingTests
+	.build/BrandingTests "$(APP)"
+
+dmg: test-branding
 	Scripts/package.sh "$(APP)"
 
 .PHONY: test-waveform
