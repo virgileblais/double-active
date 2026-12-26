@@ -4,19 +4,23 @@ test: test-isolated .build/ShortcutTests
 	.build/ShortcutTests
 
 # No visible windows, global shortcut registration, microphone or output device access.
-test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/StreamStartupTests .build/PlayerTests .build/QuickMenuTests
+test-isolated: test-release test-startup .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/QuickMenuTests
 	.build/OutputMixTests
 	.build/LoudnessTests
 	.build/WaveformTests
 	.build/RouteTests
 	.build/MaskerTests
 	.build/EngineTests
-	.build/StreamStartupTests
 	.build/PlayerTests
 	.build/QuickMenuTests
 
 test-release:
 	xcrun python3 -B Tests/ReleaseTests.py
+
+.PHONY: test-startup
+test-startup: .build/StartupTests .build/StreamStartupTests
+	.build/StartupTests
+	.build/StreamStartupTests
 
 .build/LoudnessTests: Tests/LoudnessTests.cpp DSP/Loudness.cpp DSP/Loudness.hpp
 	mkdir -p .build
@@ -91,6 +95,9 @@ gallery: .build/Gallery
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
 .build/QuickMenuTests: Tests/QuickMenuTests.swift .build/GalleryAssets.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
+	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
+
+.build/StartupTests: Tests/StartupTests.swift .build/GalleryAssets.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
 
 .build/ShortcutTests: Tests/ShortcutTests.swift App/System/GlobalShortcut.swift
