@@ -15,7 +15,7 @@ The Mac’s volume keys and Control Center set playback volume. Press **⌘,** f
 
 ### Read the waveform
 
-Both ribbons share a fixed scale from 62.5 Hz on the left to 11.3 kHz on the right. Stronger ambient bands rise in the **cyan** trace. Stronger bands of the generated mix dip in the **violet** trace. Each band stays in its own horizontal position. The curves move vertically as measured levels change.
+Low frequencies sit on the left and high frequencies on the right, from 62.5 Hz to 11.3 kHz. A prominent sound in the room lifts and brightens the **cyan** ribbon at that frequency. The **violet** ribbon dips where the generated mix is strongest. A steady tone stays in place as its level changes.
 
 Hover to inspect a frequency. **Ambient** and **Mix** show the percentage of each signal’s own measured power in that band. VoiceOver reads the same values. The mix follows sustained changes more slowly than the microphone trace. **Reduce Motion** keeps the readings current without smooth interpolation. Pause folds the last measured shape away and releases the microphone.
 
@@ -72,7 +72,7 @@ The release script writes a versioned universal disk image in the build director
 | `make build` | Build the app, WidgetKit extension and muted output probe for Apple silicon and Intel. |
 | `make debug` | Build for the current Mac with debugging enabled. |
 | `make test` | Test signal processing, PCM conversion, metering, waveform motion, sound limits, routing, playback transitions and shortcut registration using simulated inputs. |
-| `make test-waveform` | Check the rendered extrema at 1× and 2×, pause fade, silence, accessibility marks and simulated microphone input. |
+| `make test-waveform` | Check the rendered peaks at 1× and 2×, fades, silence, accessibility marks and simulated tones at all 16 frequencies plus a simultaneous 125 Hz and 4 kHz pair. |
 | `make test-output` | Check device pairing, prepare an unstarted tap and exercise two silent output streams without capturing audio. |
 | `make test-access` | Optional. Prompts for system audio access for Double Active Check. Tests only the muted helper and checks cleanup. |
 | `make smoke` | Launch a fresh release instance, check its window and quit it. Close any existing instance first. |
@@ -83,7 +83,7 @@ The release script writes a versioned universal disk image in the build director
 
 A serial AVFoundation capture delegate converts incoming PCM to floating-point mono at the source rate. Two cascaded bandpass filters measure each supported band from 62.5 Hz to 11.3 kHz. The analyzer uses a median of five 50 ms windows to reject isolated transients, spreads a portion of each band’s energy to its neighbors and smooths the relative shares over four seconds.
 
-The output runs at the current device rate. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The audio renderer uses no locks or heap allocations. The waveform uses the original 33 strands per ribbon. Shape-preserving cubic interpolation connects the measured bands without introducing peaks between them. When the player is hidden, the second filter bank stops metering the generated mix.
+The output runs at the current device rate. Each voice approaches its target with a five-second time constant and a maximum change of 1 dB per second before common power normalization. The audio renderer uses no locks or heap allocations. The waveform uses the 1.0.0 drawing, with 33 strands per ribbon and 140 steps across the window. Each measured band has a fixed position. A raised cosine spreads its influence smoothly to either side of that position. Identical measurements produce identical frames. When the player is hidden, the second filter bank stops metering the generated mix.
 
 The loudness detector follows the loudest channel’s 10 ms A-weighted RMS. The gain is linked across channels with 13 ms of lookahead, a 3 ms attack ramp and a 220 ms release time constant. A broadband RMS guard limits excess sub-bass energy to 20 dB above the weighted budget to reduce modulation during fast gain changes. A separate A-weighted measurement of the processed samples drives the meter.
 
