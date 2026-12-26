@@ -26,9 +26,10 @@ test-startup: .build/StartupTests .build/StreamStartupTests
 	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP DSP/Loudness.cpp Tests/LoudnessTests.cpp -o $@
 
 .PHONY: test-masking
-test-masking: .build/MaskerTests .build/RecurringSoundsTests
+test-masking: .build/MaskerTests .build/RecurringSoundsTests .build/MaskingCoverageTests
 	.build/MaskerTests
 	.build/RecurringSoundsTests
+	.build/MaskingCoverageTests
 
 .build/RecurringSoundsTests: Tests/RecurringSoundsTests.cpp DSP/RecurringSounds.cpp DSP/RecurringSounds.hpp DSP/Masker.h
 	mkdir -p .build
@@ -45,6 +46,9 @@ DSP_OBJECTS = .build/Masker.o .build/RecurringSounds.o .build/Loudness.o .build/
 
 .build/OutputMixTests: Tests/OutputMixTests.cpp $(DSP_OBJECTS)
 	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP $^ -framework CoreAudio -o $@
+
+.build/MaskingCoverageTests: Tests/MaskingCoverageTests.cpp $(DSP_OBJECTS)
+	xcrun clang++ -std=c++17 -Wall -Wextra -Werror -O2 -IDSP $^ -framework CoreAudio -framework Accelerate -o $@
 
 .build/Loudness.o: DSP/Loudness.cpp DSP/Loudness.hpp
 	mkdir -p .build
