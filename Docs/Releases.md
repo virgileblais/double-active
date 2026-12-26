@@ -4,6 +4,7 @@ Each row identifies one app revision. The version and build apply to both the ap
 
 | Version | Build | Source revision | Change |
 | --- | ---: | --- | --- |
+| 1.1.10 | 13 | `fc2b2ecf6981` | 328 × 492 pt portrait panel for setup and playback |
 | 1.1.9 | 12 | `da6227149848` | Menu bar player, right-click commands and Dock-free launch |
 | 1.1.8 | 11 | `1467d7f1d545` | Light and dark app icons, color and high-contrast logos, menu bar icons and Control Center symbol |
 | 1.1.7 | 10 | `157e76aff08c` | Original waveform driven by measured frequency bands |
