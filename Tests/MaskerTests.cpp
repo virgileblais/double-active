@@ -115,6 +115,75 @@ void smoothing() {
     assert(f.dominant() == 2);
 }
 
+void recurringPlayback() {
+    // A steady motor with irregular, decaying metallic strikes. Measure the
+    // actual stereo output immediately BEFORE the first strike after a gap.
+    Fixture f;
+    DASetMetering(f.m, true);
+    struct Reading {
+        double first = 0, second = 0, energy = 0;
+        double rms() const { return std::sqrt(energy / (2 * block * 200)); }
+    };
+    Reading baseline, running, gap, faded;
+    int hit = 0;
+    double next = 30.028;
+    double previous[DABandCount];
+    for (int i = 0; i < DABandCount; ++i) previous[i] = DABandGain(f.m, i);
+
+    for (int b = 0; b < 22000; ++b) {
+        float samples[block];
+        for (int i = 0; i < block; ++i) {
+            const double t = double(b * block + i) / 48000;
+            if (t >= next + 0.05) {
+                ++hit;
+                next += 1.3 * (1 + 0.083 * std::sin(hit * 2.6));
+                if (next >= 104 && next < 116) next = 116.017;
+                else if (next > 116.017) next = 1000;
+            }
+            samples[i] = 0.075 * std::sin(tau * 125 * t);
+            const double age = t - next;
+            if (age >= 0 && age < 0.043) {
+                const double phase = tau * (1 + 0.035 * std::cos(hit * 1.87)) * age;
+                samples[i] += (0.16 + 0.06 * std::cos(hit)) * std::exp(-age / 0.016) *
+                    (std::sin(2830 * phase) + 0.86 * std::sin(4040 * phase + 0.8));
+            }
+        }
+        DAAnalyze(f.m, samples, block, 1, 48000);
+        f.render();
+        double power = 0;
+        for (int i = 0; i < DABandCount; ++i) {
+            const double gain = DABandGain(f.m, i);
+            assert(std::abs(20 * std::log10(gain / previous[i])) < 0.014);
+            previous[i] = gain;
+            power += gain * gain;
+        }
+        assert(std::abs(power - 1) < 1e-5);
+        if (b >= 2800) assert(f.dominant() == 2);
+
+        Reading* measurement = nullptr;
+        if (b >= 2800 && b < 3000) measurement = &baseline;
+        if (b >= 10000 && b < 10200) measurement = &running;
+        if (b >= 11400 && b < 11600) measurement = &gap;
+        if (b >= 21800) measurement = &faded;
+        if (!measurement) continue;
+        measurement->first += DAOutputPower(f.m, 11) / 200;
+        measurement->second += DAOutputPower(f.m, 12) / 200;
+        for (auto channel : {f.left, f.right}) {
+            for (int i = 0; i < block; ++i) measurement->energy += channel[i] * channel[i];
+        }
+    }
+    for (auto reading : {baseline, running, gap, faded}) {
+        assert(std::abs(reading.rms() / 0.04 - 1) < 0.06);
+    }
+    assert(running.first > baseline.first * 5 && running.second > baseline.second * 5);
+    assert(gap.first > running.first * 0.65 && gap.second > running.second * 0.65);
+    assert(faded.first < running.first * 0.25 && faded.second < running.second * 0.25);
+    std::cout << "PASS: stereo masking power before the next clank "
+              << 10 * std::log10(gap.first / baseline.first) << " and "
+              << 10 * std::log10(gap.second / baseline.second)
+              << " dB above motor-only mix, RMS " << gap.rms() << "\n";
+}
+
 void levels() {
     Fixture f;
     assert(f.measure() == 0);
@@ -197,6 +266,7 @@ void resilience() {
 int main() {
     adaptation();
     smoothing();
+    recurringPlayback();
     levels();
     meters();
     resilience();
