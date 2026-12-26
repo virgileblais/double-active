@@ -2,7 +2,7 @@
 
 Double Active lives in the menu bar on macOS 26 and later. It has no Dock icon. Its adaptive masker listens for sustained sounds and slowly reshapes 16 bands of stereo noise. **Reduce Loud Audio** works independently on playback from apps using your selected output, including while the masker is paused.
 
-<img src="Docs/Player.png" width="484" alt="Double Active playing on AirPods Max. The turquoise ambient trace and violet masking mix share a fixed frequency scale.">
+<img src="Docs/Player.png" width="328" alt="Double Active playing on AirPods Max in a portrait panel. The turquoise ambient trace and violet masking mix share a fixed frequency scale.">
 
 ## Install and play
 
