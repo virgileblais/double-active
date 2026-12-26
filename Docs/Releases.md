@@ -4,6 +4,7 @@ Each row identifies one release. The version and build apply to both the app and
 
 | Version | Build | Source revision | Change |
 | --- | ---: | --- | --- |
+| 2.0 | 17 | `ef90953ca00b` | Adaptive masking for recurring impacts, with coverage between strikes and through gaps |
 | 1.3 | 16 | `d103769576f3` | Faster menu bar launch and first playback on Bluetooth headsets |
 | 1.2 | 15 | `e3cae5ce6d37` | Corrected release number for the Masking switch and Quit update. Supersedes 1.1.11 (14). |
 | 1.1.11 | 14 | `e3cae5ce6d37` | Masking switch and shorter Quit command in the menu bar |

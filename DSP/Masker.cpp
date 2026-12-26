@@ -1,4 +1,5 @@
 #include "Masker.h"
+#include "RecurringSounds.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -102,6 +103,7 @@ struct Voice {
 struct DAMasker {
     // Capture queue only
     AnalysisBand input[count];
+    audio::RecurringSounds recurring;
     double inputRate = 0;
     int windowFrames = 0, collected = 0, historySlot = 0;
 
@@ -164,11 +166,12 @@ struct DAMasker {
     }
 
     void analyzeWindow() {
-        double weights[count];
+        audio::RecurringSounds::Bands measured, weights;
         double total = 0;
         for (int i = 0; i < count; i++) {
             auto &band = input[i];
-            band.displayed += (band.sum / collected - band.displayed) * 0.22;
+            measured[i] = band.sum / collected;
+            band.displayed += (measured[i] - band.displayed) * 0.22;
             ambientPower[i].store(float(band.displayed), relaxed);
             const double power = band.medianPower(historySlot, collected);
             weights[i] = std::pow(std::max(0.0, power - 6.3e-8), 0.64);
@@ -176,6 +179,9 @@ struct DAMasker {
         }
         collected = 0;
         historySlot = (historySlot + 1) % 5;
+        // The extra denominator gradually returns to the bed in quiet.
+        for (double& weight : weights) weight /= total + 0.0004;
+        recurring.process(measured, weights);
         // Smooth normalized shares, not raw power. A loud sound has bounded
         // influence and can't drown out the next several seconds of input.
         const double step = -std::expm1(-windowFrames / (4 * inputRate));
@@ -183,9 +189,8 @@ struct DAMasker {
             double weight = 0.72 * weights[i];
             if (i > 0) weight += 0.14 * weights[i - 1];
             if (i + 1 < count) weight += 0.14 * weights[i + 1];
-            // The extra denominator gradually returns to the bed in quiet.
             auto &share = input[i].share;
-            share += (weight / (total + 0.0004) - share) * step;
+            share += (weight - share) * step;
             spectrum[i].store(float(share), relaxed);
         }
     }
@@ -261,6 +266,7 @@ void DAAnalyze(DAMasker *m, const float *samples, uint32_t frames, uint32_t stri
         m->inputRate = rate;
         m->collected = 0;
         m->historySlot = 0;
+        m->recurring = {};
         m->windowFrames = int(rate * 0.05);
         for (int i = 0; i < count; i++) {
             m->input[i] = {};
