@@ -1,6 +1,10 @@
-.PHONY: test test-release
+.PHONY: test test-isolated test-release
 
-test: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests .build/ShortcutTests
+test: test-isolated .build/ShortcutTests
+	.build/ShortcutTests
+
+# No visible windows, global shortcut registration, microphone or output device access.
+test-isolated: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTests .build/RouteTests .build/MaskerTests .build/EngineTests .build/PlayerTests
 	.build/OutputMixTests
 	.build/LoudnessTests
 	.build/WaveformTests
@@ -8,7 +12,6 @@ test: test-release .build/OutputMixTests .build/LoudnessTests .build/WaveformTes
 	.build/MaskerTests
 	.build/EngineTests
 	.build/PlayerTests
-	.build/ShortcutTests
 
 test-release:
 	xcrun python3 -B Tests/ReleaseTests.py
@@ -128,3 +131,19 @@ test-access: build .build/AccessTests
 
 .build/AccessTests: Tests/AccessTests.swift $(AUDIO_SOURCES) $(DSP_OBJECTS)
 	xcrun swiftc $(SWIFT_FLAGS) -import-objc-header DSP/Bridge.h $^ -lc++ -o $@
+
+# Opt-in only. Use a dedicated desktop session. This test opens a popover and Settings.
+MENU_TEST = .build/MenuBarTests.app/Contents
+.PHONY: test-menu-bar-ui
+test-menu-bar-ui: $(MENU_TEST)/MacOS/MenuBarTests
+	$(MENU_TEST)/MacOS/MenuBarTests
+
+$(MENU_TEST)/MacOS/MenuBarTests: Tests/MenuBarTests.swift .build/GalleryAssets.swift $(wildcard App/*/*.swift) $(DSP_OBJECTS) Config/App-Info.plist
+	mkdir -p $(MENU_TEST)/MacOS $(MENU_TEST)/Resources
+	$(GALLERY_CATALOG)
+	cp .build/Assets.car $(MENU_TEST)/Resources/
+	cp Config/App-Info.plist $(MENU_TEST)/Info.plist
+	plutil -insert CFBundleIdentifier -string com.virgileblais.DoubleActive.MenuBarTests $(MENU_TEST)/Info.plist
+	plutil -insert CFBundleExecutable -string MenuBarTests $(MENU_TEST)/Info.plist
+	plutil -insert CFBundlePackageType -string APPL $(MENU_TEST)/Info.plist
+	xcrun swiftc $(SWIFT_FLAGS) -j 4 -import-objc-header DSP/Bridge.h $(filter %.swift %.o,$^) -lc++ -o $@

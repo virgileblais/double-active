@@ -31,6 +31,7 @@ verify_app() {
         xcrun lipo "$binary" -verify_arch x86_64
     done
     plutil -lint "$bundle/Contents/Resources/PrivacyInfo.xcprivacy"
+    test "$(plutil -extract LSUIElement raw "$bundle/Contents/Info.plist")" = true
     plutil -extract NSAudioCaptureUsageDescription raw "$bundle/Contents/Info.plist" >/dev/null
     plutil -extract NSMicrophoneUsageDescription raw "$bundle/Contents/Info.plist" >/dev/null
     test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$extension/Contents/Info.plist")" = com.apple.widgetkit-extension
